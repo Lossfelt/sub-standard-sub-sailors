@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { key } from '/shared/grid.js';
 import { rockTexture, chimneyTextures, columnTexture } from './groundtex.js';
 import { shadeByHeight, shaded } from './shade.js';
+import { swayMaterial } from './motion.js';
+import { fx } from './fx.js';
 import { makeWreckParts, placeShip, placeArch, placeTrinket } from './wrecks.js';
 
 const WEED_TINTS = ['#3fae5a', '#2f9450', '#5cc46a', '#2a8a66'];
@@ -169,9 +171,9 @@ export function buildDecor(stage, board, rng, theme, parts) {
   const coralShare = weedShare + (theme.corals ?? 0.12);
   const [weedMin, weedRange] = theme.weedHeight ?? [0.8, 1.2];
   const cells = board.size * board.size;
-  const weeds = instanced(shadeByHeight(new THREE.ConeGeometry(0.06, 0.5, 4, 3), { low: 0.4, high: 1.15 }), shadedLit(), cells);
+  const weeds = instanced(shadeByHeight(new THREE.ConeGeometry(0.06, 0.5, 4, 3), { low: 0.4, high: 1.15 }), swayMaterial(shadedLit(), 0.5, 0.2), cells);
   // Rørkoraller: små klynger av stående rør i ulik høyde.
-  const corals = instanced(shadeByHeight(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 5, 2), { low: 0.55, high: 1.1 }), shadedLit(), cells);
+  const corals = instanced(shadeByHeight(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 5, 2), { low: 0.55, high: 1.1 }), swayMaterial(shadedLit(), 0.3, 0.04), cells);
   const starfish = instanced(starfishGeometry(), lit(), cells);
   const pebbles = instanced(new THREE.DodecahedronGeometry(0.08, 0), lit(), cells);
   corals.castShadow = true;
@@ -214,8 +216,9 @@ export function buildDecor(stage, board, rng, theme, parts) {
     }
   }
 
-  // Tangen svaier svakt i strømmen.
+  // Tangen svaier svakt i strømmen. Med bevegelse i shaderen bøyer den seg der i stedet.
   const sway = (time) => {
+    if (fx.motion) return;
     for (const w of weedInfo) {
       dummy.position.copy(w.pos);
       dummy.scale.set(1, w.h, 1);

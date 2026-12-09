@@ -10,4 +10,6 @@ export const fx = {
   texture: on('tekstur'), // platefuger, nagler, lapper og rust på ubåtene
   shape: on('form'), // detaljert ubåt i stedet for kapsel og bokser
   shading: on('toning'), // mørkere nederst og i sprekker på fjell, søyler, vrak og tare
+  motion: on('bevegelse'), // tare som svaier, ubåter som krenger og flagg som blafrer
+  beam: on('lyskjegle'), // synlig lyskjegle fra frontlyset
 };

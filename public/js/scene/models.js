@@ -124,10 +124,10 @@ function buildDetailed(group, { hullMat, towerMat, darkMat, glassMat, extra, gho
   group.add(part(new THREE.CylinderGeometry(0.006, 0.006, 0.17, 4), darkMat, -0.03, 0.37, 0));
   if (!ghost) {
     const flag = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.11, 0.07),
+      new THREE.PlaneGeometry(0.11, 0.07).translate(-0.055, 0, 0), // festet i stanga, så det kan blafre
       new THREE.MeshLambertMaterial({ map: flagTexture(wreck), side: THREE.DoubleSide, alphaTest: 0.5 }),
     );
-    flag.position.set(-0.09, 0.415, 0);
+    flag.position.set(-0.035, 0.415, 0);
     group.add(flag);
     group.userData.flag = flag;
   }
@@ -192,7 +192,36 @@ export function addHeadlight(sub) {
   const lamp = new THREE.PointLight('#ffe2a0', 2.4, 3.4, 1.4);
   lamp.position.set(0.3, -0.12, 0);
   sub.add(lamp);
+  if (fx.beam) sub.add(makeBeam(lamp.position));
   return lamp;
+}
+
+// Synlig lyskjegle skrått ned og fram fra lampen, sterkest nærmest lampen. Legger til lys og
+// skriver ikke dybde, så den verken skjuler noe eller får kontur.
+const BEAM_LENGTH = 0.5;
+function makeBeam(from) {
+  const geometry = new THREE.ConeGeometry(0.17, BEAM_LENGTH, 12, 1, true).translate(0, -BEAM_LENGTH / 2, 0);
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color('#ffe2a0') } },
+    vertexShader: `
+      varying float vNear;
+      void main() {
+        vNear = uv.y; // 1 ved lampen, 0 ytterst
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying float vNear;
+      void main() { gl_FragColor = vec4(uColor * pow(vNear, 1.6) * 0.32, 1.0); }`,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const beam = new THREE.Mesh(geometry, material);
+  beam.position.copy(from);
+  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, -0.55, 0).normalize());
+  return beam;
 }
 
 // Snur en modell slik at den peker i rutenettretningen (dx, dy).
