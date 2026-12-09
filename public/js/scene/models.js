@@ -1,5 +1,7 @@
 // Enkle lavpoly-modeller bygget av grunnformer. Pikseleringen i rendereren gjør resten.
 import * as THREE from 'three';
+import { fx } from './fx.js';
+import { hullTexture, towerTexture } from './subtex.js';
 
 function part(geometry, material, x = 0, y = 0, z = 0) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -15,7 +17,14 @@ export function makeSub(colorHex, variant = 'normal') {
   const base = new THREE.Color(colorHex);
   if (wreck) base.lerp(new THREE.Color('#1c2f33'), 0.6);
   const extra = ghost ? { transparent: true, opacity: 0.42, depthWrite: false } : {};
-  const hullMat = new THREE.MeshLambertMaterial({ color: base, flatShading: true, ...extra });
+  // Platefuger, nagler, lapper og rust syns først når man zoomer inn. Forhåndsvisningen er blank.
+  const textured = fx.texture && !ghost;
+  const hullMat = new THREE.MeshLambertMaterial({
+    color: base, flatShading: true, ...extra, ...(textured ? { map: hullTexture(colorHex, wreck) } : {}),
+  });
+  const towerMat = textured
+    ? new THREE.MeshLambertMaterial({ color: base, flatShading: true, map: towerTexture(colorHex, wreck) })
+    : hullMat;
   const darkMat = new THREE.MeshLambertMaterial({
     color: base.clone().multiplyScalar(0.55), flatShading: true, ...extra,
   });
@@ -31,7 +40,7 @@ export function makeSub(colorHex, variant = 'normal') {
     part(new THREE.BoxGeometry(0.1, 0.3, 0.03), darkMat, -0.34, 0, 0),
     part(new THREE.BoxGeometry(0.1, 0.03, 0.3), darkMat, -0.34, 0, 0),
     propeller,
-    part(new THREE.BoxGeometry(0.17, 0.13, 0.13), hullMat, 0.03, 0.19, 0),
+    part(new THREE.BoxGeometry(0.17, 0.13, 0.13), towerMat, 0.03, 0.19, 0),
     part(new THREE.BoxGeometry(0.035, 0.14, 0.035), darkMat, 0.07, 0.31, 0),
     part(new THREE.SphereGeometry(0.08, 6, 4), glassMat, 0.29, 0.03, 0),
     part(new THREE.SphereGeometry(0.035, 5, 3), glassMat, 0.08, 0.04, 0.155), // koøyer
