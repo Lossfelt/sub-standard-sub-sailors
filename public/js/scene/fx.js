@@ -8,4 +8,5 @@ const on = (name) => !off.has('alle') && !off.has(name);
 export const fx = {
   outline: on('kontur'), // mørk kant rundt alt som står foran noe annet
   texture: on('tekstur'), // platefuger, nagler, lapper og rust på ubåtene
+  shape: on('form'), // detaljert ubåt i stedet for kapsel og bokser
 };

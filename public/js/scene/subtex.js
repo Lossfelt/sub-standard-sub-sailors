@@ -132,3 +132,27 @@ function drawTower(key, wreck) {
     }
   }, true);
 }
+
+// Piratflagg: hodeskalle og knokler på svart. Vrakets flagg er falmet og fillete.
+const SKULL = [
+  '............',
+  '....XXXX....',
+  '...XXXXXX...',
+  '...X..X..X..',
+  '...XXXXXX...',
+  '....X.X.X...',
+  '.X........X.',
+  '..XX....XX..',
+  '....XXXX....',
+  '..XX....XX..',
+];
+export function flagTexture(wreck = false) {
+  return cached('flag', '', wreck, () => pixelTexture(12, 10, (ctx) => {
+    ctx.fillStyle = wreck ? '#3a3a3a' : '#141414';
+    ctx.fillRect(0, 0, 12, 10);
+    SKULL.forEach((row, y) => [...row].forEach((c, x) => {
+      if (c === 'X') px(ctx, x, y, wreck ? '#8a8a80' : '#f2f2ea');
+      else if (wreck && x > 8 && (x + y) % 3 === 0) ctx.clearRect(x, y, 1, 1);
+    }));
+  }));
+}

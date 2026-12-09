@@ -1,7 +1,7 @@
 // Enkle lavpoly-modeller bygget av grunnformer. Pikseleringen i rendereren gjør resten.
 import * as THREE from 'three';
 import { fx } from './fx.js';
-import { hullTexture, towerTexture } from './subtex.js';
+import { hullTexture, towerTexture, flagTexture } from './subtex.js';
 
 function part(geometry, material, x = 0, y = 0, z = 0) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -32,6 +32,19 @@ export function makeSub(colorHex, variant = 'normal') {
 
   const group = new THREE.Group();
   group.rotation.order = 'YXZ'; // kurs først, så krenging (x) og stamping (z) i ubåtens egne akser
+  const mats = { hullMat, towerMat, darkMat, glassMat, extra, ghost, wreck };
+  const propeller = fx.shape ? buildDetailed(group, mats) : buildClassic(group, mats);
+  group.scale.setScalar(1.7);
+  group.userData.propeller = propeller;
+  if (wreck) {
+    group.rotation.set(0.5, Math.random() * 6, 0.2);
+    group.userData.propeller = null;
+  }
+  return group;
+}
+
+// Den opprinnelige ubåten: kapsel, boks som tårn og kule som baugvindu.
+function buildClassic(group, { hullMat, towerMat, darkMat, glassMat }) {
   const propeller = part(new THREE.BoxGeometry(0.03, 0.22, 0.05), darkMat, -0.43, 0, 0);
   const hull = part(new THREE.CapsuleGeometry(0.16, 0.34, 2, 8), hullMat);
   hull.rotation.z = Math.PI / 2;
@@ -47,13 +60,111 @@ export function makeSub(colorHex, variant = 'normal') {
     part(new THREE.SphereGeometry(0.035, 5, 3), glassMat, 0.08, 0.04, -0.155),
     part(new THREE.BoxGeometry(0.42, 0.03, 0.2), darkMat, -0.02, -0.15, 0), // kjøl
   );
-  group.scale.setScalar(1.7);
-  group.userData.propeller = propeller;
-  if (wreck) {
-    group.rotation.set(0.5, Math.random() * 6, 0.2);
-    group.userData.propeller = null;
+  return propeller;
+}
+
+// Dråpeformet skrog dreid fra en profil: (radius, posisjon langs skroget fra hekk til baug).
+// Dreies slik at toppen av skroget havner midt i teksturen, som skrogteksturen forventer.
+function hullGeometry() {
+  const profile = [
+    [0.0, -0.44], [0.035, -0.43], [0.075, -0.38], [0.12, -0.29], [0.152, -0.17], [0.165, -0.03],
+    [0.165, 0.1], [0.155, 0.2], [0.13, 0.28], [0.095, 0.33], [0.05, 0.36], [0.0, 0.37],
+  ];
+  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 12)
+    .rotateZ(-Math.PI / 2)
+    .rotateX(Math.PI / 2);
+}
+
+// Tårnet: lavt og langstrakt, med skrå forkant og smalere topp.
+function sailGeometry() {
+  const geometry = new THREE.BoxGeometry(0.22, 0.15, 0.1, 2, 1, 1);
+  const pos = geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) > 0) {
+      pos.setX(i, pos.getX(i) * 0.78 - 0.02);
+      pos.setZ(i, pos.getZ(i) * 0.8);
+    }
   }
-  return group;
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// Et ror som smalner av utover. Ligger i XY-planet, festes ved x = 0 og peker opp.
+function finGeometry(length, chord) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-chord / 2, 0);
+  shape.lineTo(chord / 2, 0);
+  shape.lineTo(chord * 0.05, length);
+  shape.lineTo(-chord / 2, length);
+  shape.closePath();
+  return new THREE.ExtrudeGeometry(shape, { depth: 0.018, bevelEnabled: false }).translate(0, 0, -0.009);
+}
+
+// Detaljert ubåt: dråpeskrog, tårn med dykkeror, kryssror og propell i ring, koøyer, bøyd
+// periskop, lanterne, en påsveiset tank og et lite piratflagg.
+function buildDetailed(group, { hullMat, towerMat, darkMat, glassMat, extra, ghost, wreck }) {
+  const lampMat = new THREE.MeshBasicMaterial({ color: wreck ? '#2a2a22' : '#ffd27a', ...extra });
+  group.add(part(hullGeometry(), hullMat));
+  // Baugvindu og tre koøyer på hver side.
+  group.add(part(new THREE.SphereGeometry(0.06, 8, 6), glassMat, 0.33, 0.015, 0));
+  for (const x of [-0.12, 0.0, 0.12]) {
+    for (const side of [1, -1]) group.add(part(new THREE.SphereGeometry(0.026, 6, 4), glassMat, x, 0.04, side * 0.152));
+  }
+  // Tårn med dykkeror, periskop som bøyer forover, antenne og lanterne foran.
+  group.add(part(sailGeometry(), towerMat, 0.05, 0.215, 0));
+  group.add(part(new THREE.BoxGeometry(0.06, 0.012, 0.26), darkMat, 0.07, 0.23, 0));
+  group.add(part(new THREE.CylinderGeometry(0.012, 0.012, 0.15, 5), darkMat, 0.06, 0.36, 0));
+  group.add(part(new THREE.BoxGeometry(0.05, 0.022, 0.022), darkMat, 0.08, 0.43, 0));
+  const antenna = part(new THREE.CylinderGeometry(0.006, 0.008, 0.2, 4), darkMat, 0.0, 0.37, 0.025);
+  antenna.rotation.z = 0.35; // skjev etter en kollisjon
+  group.add(antenna);
+  group.add(part(new THREE.BoxGeometry(0.03, 0.03, 0.03), darkMat, 0.135, 0.27, 0));
+  group.add(part(new THREE.SphereGeometry(0.018, 5, 4), lampMat, 0.15, 0.27, 0));
+  // Piratflagg bak på tårnet.
+  group.add(part(new THREE.CylinderGeometry(0.006, 0.006, 0.17, 4), darkMat, -0.03, 0.37, 0));
+  if (!ghost) {
+    const flag = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.11, 0.07),
+      new THREE.MeshLambertMaterial({ map: flagTexture(wreck), side: THREE.DoubleSide, alphaTest: 0.5 }),
+    );
+    flag.position.set(-0.09, 0.415, 0);
+    group.add(flag);
+    group.userData.flag = flag;
+  }
+  // Påsveiset trykktank bak tårnet, holdt på plass med to bånd.
+  const tank = part(new THREE.CylinderGeometry(0.035, 0.035, 0.15, 7), darkMat, -0.17, 0.165, 0);
+  tank.rotation.z = Math.PI / 2;
+  group.add(tank);
+  for (const x of [-0.22, -0.12]) {
+    const band = part(new THREE.TorusGeometry(0.038, 0.007, 3, 8), towerMat, x, 0.165, 0);
+    band.rotation.y = Math.PI / 2;
+    group.add(band);
+  }
+  // Dykkeror foran, kryssror bak og propell i en ring.
+  for (const side of [1, -1]) {
+    const plane = part(finGeometry(0.08, 0.06), darkMat, 0.2, -0.02, side * 0.14);
+    plane.rotation.x = side * Math.PI / 2; // peker ut fra skroget
+    group.add(plane);
+  }
+  for (let k = 0; k < 4; k++) {
+    const fin = part(finGeometry(0.13, 0.1), darkMat, -0.36, 0, 0);
+    fin.rotation.x = (k * Math.PI) / 2;
+    group.add(fin);
+  }
+  const shroud = part(new THREE.TorusGeometry(0.1, 0.014, 4, 12), darkMat, -0.43, 0, 0);
+  shroud.rotation.y = Math.PI / 2;
+  group.add(shroud);
+  const propeller = new THREE.Group();
+  propeller.position.set(-0.45, 0, 0);
+  for (let k = 0; k < 3; k++) {
+    const blade = part(new THREE.BoxGeometry(0.012, 0.085, 0.035), towerMat, 0, 0, 0);
+    blade.geometry.translate(0, 0.045, 0);
+    blade.rotation.x = (k * Math.PI * 2) / 3;
+    blade.rotation.y = 0.4; // vridde blader
+    propeller.add(blade);
+  }
+  group.add(propeller);
+  return propeller;
 }
 
 export function makeTorpedo() {
