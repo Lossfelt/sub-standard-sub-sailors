@@ -110,7 +110,8 @@ export class Room {
 
   startGame() {
     if (this.players.length < CONFIG.minPlayers) return 'Det trengs minst to ubåter. Legg til en bot.';
-    this.match = new Match(this);
+    // SEED gir samme brett hver gang, til å sammenligne skjermbilder under utvikling.
+    this.match = new Match(this, process.env.SEED ? Number(process.env.SEED) : undefined);
     this.phase = 'game';
     this.match.arm(); // starter klokka først, slik at startmeldingen har riktig tid igjen
     for (const p of this.connectedHumans()) this.sendTo(p.id, this.match.startMessage(p.id));

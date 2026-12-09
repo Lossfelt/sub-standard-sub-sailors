@@ -1,0 +1,10 @@
+// Visuelle forsøk som kan slås av i nettadressen, slik at man kan sammenligne med og uten.
+// Eksempel: /?uten=kontur,tekstur  eller  /?uten=alle
+const off = new Set(
+  (new URLSearchParams(window.location.search).get('uten') ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+);
+const on = (name) => !off.has('alle') && !off.has(name);
+
+export const fx = {
+  outline: on('kontur'), // mørk kant rundt alt som står foran noe annet
+};

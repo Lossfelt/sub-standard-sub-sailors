@@ -1,6 +1,8 @@
 // Etterbehandling: scenen tegnes først til en lavoppløst flate, og legges så på skjermen med
 // havdyp-bakgrunn, lysstråler ovenfra, vignett og ordnet dithering for pikselkunst-preg.
+// Dybden lagres også, slik at alt som står foran noe annet kan få en mørk kontur.
 import * as THREE from 'three';
+import { fx } from './fx.js';
 
 const VERTEX = /* glsl */ `
   varying vec2 vUv;
@@ -12,6 +14,11 @@ const VERTEX = /* glsl */ `
 
 const FRAGMENT = /* glsl */ `
   uniform sampler2D tScene;
+  uniform sampler2D tDepth;
+  uniform vec2 uTexel;      // størrelsen på én spillpiksel i uv
+  uniform float uDepthRange; // avstanden mellom kameraets nær- og fjernplan, i verdensenheter
+  uniform float uEdge;       // hvor stor dybdeforskjell (i verdensenheter) som gir kontur
+  uniform float uOutline;    // 0 = av, ellers hvor mørk konturen er
   uniform float uTime;
   uniform float uDither; // 1 gir fullt prikkemønster, lavere gir roligere flater
   varying vec2 vUv;
@@ -25,14 +32,27 @@ const FRAGMENT = /* glsl */ `
     return bayer2(0.5 * a) * 0.25 + bayer2(a);
   }
 
+  // Kontur på pikselen nærmest kameraet der dybden hopper. Kameraet er ortografisk, så dybden er
+  // lineær og kan regnes om til verdensenheter direkte. Flater som skrår bort gir jevne, små
+  // forskjeller fra piksel til piksel og kommer under terskelen.
+  float edge() {
+    float d = texture2D(tDepth, vUv).r;
+    float far = max(
+      max(texture2D(tDepth, vUv + vec2(uTexel.x, 0.0)).r, texture2D(tDepth, vUv - vec2(uTexel.x, 0.0)).r),
+      max(texture2D(tDepth, vUv + vec2(0.0, uTexel.y)).r, texture2D(tDepth, vUv - vec2(0.0, uTexel.y)).r)
+    );
+    return step(uEdge, (far - d) * uDepthRange);
+  }
+
   void main() {
     vec4 scene = texture2D(tScene, vUv);
+    vec3 lit = uOutline > 0.0 ? scene.rgb * (1.0 - uOutline * edge()) : scene.rgb;
 
     // Bakgrunn: lysere blått oppe der lyset kommer fra, nesten svart nederst.
     float depth = distance(vUv, vec2(0.5, 1.1));
     vec3 background = mix(vec3(0.030, 0.110, 0.175), vec3(0.004, 0.012, 0.030), smoothstep(0.15, 1.15, depth));
     // Lag som legger lys til (kaustikk) kan gi dekning over 1, derfor klemmes den.
-    vec3 color = scene.rgb + background * (1.0 - clamp(scene.a, 0.0, 1.0));
+    vec3 color = lit + background * (1.0 - clamp(scene.a, 0.0, 1.0));
 
     // Skrå lysstråler som sakte vandrer, sterkest øverst. De ligger i skjermbildet og ikke i
     // scenen, så de tegnes bare i bakgrunnen. Over brettet så de ut som en stripe som fulgte skjermen.
@@ -64,9 +84,19 @@ export class PostProcess {
       type: floatOk ? THREE.HalfFloatType : THREE.UnsignedByteType,
       magFilter: THREE.NearestFilter,
       minFilter: THREE.NearestFilter,
+      depthTexture: fx.outline ? new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) : null,
     });
     this.material = new THREE.ShaderMaterial({
-      uniforms: { tScene: { value: this.target.texture }, uTime: { value: 0 }, uDither: { value: 1 } },
+      uniforms: {
+        tScene: { value: this.target.texture },
+        tDepth: { value: this.target.depthTexture },
+        uTexel: { value: new THREE.Vector2(1, 1) },
+        uDepthRange: { value: 1 },
+        uEdge: { value: 1 },
+        uOutline: { value: 0 },
+        uTime: { value: 0 },
+        uDither: { value: 1 },
+      },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       depthTest: false,
@@ -81,10 +111,22 @@ export class PostProcess {
 
   setSize(width, height) {
     this.target.setSize(width, height);
+    this.material.uniforms.uTexel.value.set(1 / width, 1 / height);
   }
 
   render(scene, camera, time, detail = 1) {
-    this.material.uniforms.uDither.value = 0.3 + 0.7 * detail;
+    const u = this.material.uniforms;
+    u.uDither.value = 0.3 + 0.7 * detail;
+    if (fx.outline) {
+      // Bunnen skrår bort fra kameraet, så dybden øker litt for hver piksel oppover skjermen.
+      // Terskelen må ligge over det, og det er mer per piksel jo lenger ute man er zoomet.
+      const worldPerPixel = (camera.top - camera.bottom) / camera.zoom / this.target.height;
+      u.uDepthRange.value = camera.far - camera.near;
+      u.uEdge.value = 0.08 + worldPerPixel * 4;
+      // Mørkningen skjer i lineært lys, før gammakorreksjonen, så 0,85 blir omtrent halvparten så
+      // lyst på skjermen. Litt mykere helt utzoomet, der alt er smått.
+      u.uOutline.value = 0.7 + 0.15 * detail;
+    }
     const { renderer } = this;
     renderer.setRenderTarget(this.target);
     renderer.setClearColor(0x000000, 0);
