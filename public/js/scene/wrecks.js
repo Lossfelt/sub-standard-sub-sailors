@@ -2,6 +2,7 @@
 // ruter. Det som står høyt virker som fjell i reglene. Det som ligger lavt er bare pynt.
 import * as THREE from 'three';
 import { pixelTexture } from './textures.js';
+import { shadeByHeight, shaded } from './shade.js';
 
 const parent = new THREE.Object3D();
 const child = new THREE.Object3D();
@@ -45,7 +46,7 @@ function hullGeometry() {
     if (t > 0.6 && pos.getY(i) > 0) pos.setY(i, pos.getY(i) + (t - 0.6) * 0.25); // baugen løfter seg
   }
   geometry.computeVertexNormals();
-  return geometry;
+  return shadeByHeight(geometry, { low: 0.45, noise: 0.2 });
 }
 
 function amphoraGeometry() {
@@ -77,12 +78,13 @@ const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const ONE = v(1, 1, 1);
 
 export function makeWreckParts(rng, rockCount, cellCount) {
-  const wood = new THREE.MeshLambertMaterial({ map: woodTexture(rng), flatShading: true });
+  const wood = new THREE.MeshLambertMaterial({ map: woodTexture(rng), flatShading: true, vertexColors: shaded });
+  const grain = { low: 0.6, noise: 0.15 };
   return {
     hulls: instanced(hullGeometry(), wood, rockCount),
-    beams: instanced(new THREE.BoxGeometry(1, 1, 1), wood, rockCount * 4 + cellCount),
-    masts: instanced(new THREE.CylinderGeometry(0.03, 0.04, 1, 6), wood, rockCount),
-    barrels: instanced(new THREE.CylinderGeometry(0.07, 0.07, 0.17, 8), wood, cellCount),
+    beams: instanced(shadeByHeight(new THREE.BoxGeometry(1, 1, 1), grain), wood, rockCount * 4 + cellCount),
+    masts: instanced(shadeByHeight(new THREE.CylinderGeometry(0.03, 0.04, 1, 6, 2), grain), wood, rockCount),
+    barrels: instanced(shadeByHeight(new THREE.CylinderGeometry(0.07, 0.07, 0.17, 8), grain), wood, cellCount),
     amphoras: instanced(amphoraGeometry(), new THREE.MeshLambertMaterial({ flatShading: true }), cellCount),
   };
 }

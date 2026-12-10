@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import { key } from '/shared/grid.js';
 import { rockTexture, chimneyTextures, columnTexture } from './groundtex.js';
+import { shadeByHeight, shaded } from './shade.js';
+import { swayMaterial } from './motion.js';
+import { fx } from './fx.js';
 import { makeWreckParts, placeShip, placeArch, placeTrinket } from './wrecks.js';
 
 const WEED_TINTS = ['#3fae5a', '#2f9450', '#5cc46a', '#2a8a66'];
@@ -48,7 +51,7 @@ function rockGeometry() {
     }
   }
   geometry.computeVertexNormals();
-  return geometry;
+  return shadeByHeight(geometry, { low: 0.42, curve: 0.7, noise: 0.25 });
 }
 
 // Skorstein til en undersjøisk vulkan ("smoker"). Basalt og glød kommer fra teksturen.
@@ -65,7 +68,7 @@ function chimneyGeometry() {
     if (h > 0.01 && h < 0.99) pos.setXYZ(i, x * (0.85 + jitter * 0.35), y, z * (0.85 + jitter * 0.35));
   }
   geometry.computeVertexNormals();
-  return geometry;
+  return shadeByHeight(geometry, { low: 0.5, noise: 0.2 });
 }
 
 // Søylene i en ruin: to til fire stående stumper i hjørnene og en veltet tromme.
@@ -88,20 +91,21 @@ function placeRuin(columns, centre, rng) {
 // Fjellruter er et fjell (hovedtopp med småtopper rundt), en rykende vulkan, et skipsvrak eller
 // en ruin. Alle virker likt i reglene. Andelene kommer fra biotopen.
 export function buildRocks(stage, board, rng, theme, parts) {
-  const rockMat = new THREE.MeshLambertMaterial({ map: rockTexture(rng), flatShading: true });
+  const rockMat = new THREE.MeshLambertMaterial({ map: rockTexture(rng), flatShading: true, vertexColors: shaded });
   const lava = chimneyTextures(rng);
   const chimneyMat = new THREE.MeshLambertMaterial({
-    map: lava.map, emissiveMap: lava.emissive, emissive: '#ffffff', flatShading: true,
+    map: lava.map, emissiveMap: lava.emissive, emissive: '#ffffff', flatShading: true, vertexColors: shaded,
   });
   const count = board.rockList.length;
   const rocks = instanced(rockGeometry(), rockMat, count * 4);
   const chimneys = instanced(chimneyGeometry(), chimneyMat, count * 3);
   // Glødende åpning på toppen av skorsteinen. Lyser av seg selv.
   const glow = instanced(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 7), new THREE.MeshBasicMaterial(), count * 3);
-  const columnMat = new THREE.MeshLambertMaterial({ map: columnTexture(rng), flatShading: true });
-  const columns = instanced(new THREE.CylinderGeometry(0.13, 0.15, 1, 8), columnMat, count * 5);
+  const columnMat = new THREE.MeshLambertMaterial({ map: columnTexture(rng), flatShading: true, vertexColors: shaded });
+  const columnShade = { low: 0.55, curve: 0.6, noise: 0.15 };
+  const columns = instanced(shadeByHeight(new THREE.CylinderGeometry(0.13, 0.15, 1, 8, 3), columnShade), columnMat, count * 5);
   columns.castShadow = true;
-  parts.blocks = instanced(new THREE.BoxGeometry(1, 1, 1), columnMat, count * 2);
+  parts.blocks = instanced(shadeByHeight(new THREE.BoxGeometry(1, 1, 1), columnShade), columnMat, count * 2);
   parts.blocks.castShadow = true;
   rocks.castShadow = true;
   chimneys.castShadow = true;
@@ -145,6 +149,7 @@ export function buildRocks(stage, board, rng, theme, parts) {
 }
 
 const lit = () => new THREE.MeshLambertMaterial({ flatShading: true });
+const shadedLit = () => new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: shaded });
 
 // Flat femtakket sjøstjerne som ligger på bunnen.
 function starfishGeometry() {
@@ -166,9 +171,9 @@ export function buildDecor(stage, board, rng, theme, parts) {
   const coralShare = weedShare + (theme.corals ?? 0.12);
   const [weedMin, weedRange] = theme.weedHeight ?? [0.8, 1.2];
   const cells = board.size * board.size;
-  const weeds = instanced(new THREE.ConeGeometry(0.06, 0.5, 4), lit(), cells);
+  const weeds = instanced(shadeByHeight(new THREE.ConeGeometry(0.06, 0.5, 4, 3), { low: 0.4, high: 1.15 }), swayMaterial(shadedLit(), 0.5, 0.2), cells);
   // Rørkoraller: små klynger av stående rør i ulik høyde.
-  const corals = instanced(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 5), lit(), cells);
+  const corals = instanced(shadeByHeight(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 5, 2), { low: 0.55, high: 1.1 }), swayMaterial(shadedLit(), 0.3, 0.04), cells);
   const starfish = instanced(starfishGeometry(), lit(), cells);
   const pebbles = instanced(new THREE.DodecahedronGeometry(0.08, 0), lit(), cells);
   corals.castShadow = true;
@@ -211,8 +216,9 @@ export function buildDecor(stage, board, rng, theme, parts) {
     }
   }
 
-  // Tangen svaier svakt i strømmen.
+  // Tangen svaier svakt i strømmen. Med bevegelse i shaderen bøyer den seg der i stedet.
   const sway = (time) => {
+    if (fx.motion) return;
     for (const w of weedInfo) {
       dummy.position.copy(w.pos);
       dummy.scale.set(1, w.h, 1);

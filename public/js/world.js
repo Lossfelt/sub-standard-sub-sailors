@@ -7,6 +7,8 @@ import { Life } from './scene/life.js';
 import { makeSub, makeTorpedo, setHeading, addHeadlight, disposeObject } from './scene/models.js';
 import { COMPASS, cellName } from './texts.js';
 import { trenchShape } from './scene/pits.js';
+import { swayTime } from './scene/motion.js';
+import { fx } from './scene/fx.js';
 
 const SUB_HEIGHT = 0.45;
 const TORPEDO_HEIGHT = 0.3;
@@ -290,12 +292,20 @@ export class World {
     this.markers.update(time);
     this.terrain.update(time);
     this.life.update(time);
+    swayTime.value = time;
     const bob = Math.sin(time * 2) * 0.03;
     for (const model of [this.sub, this.ghost, ...this.others.values()]) {
       if (model.userData.sinking) continue;
       model.position.y = SUB_HEIGHT + bob - this.pitDipAt(model.position);
-      const { propeller } = model.userData;
+      const { propeller, flag, damaged } = model.userData;
       if (propeller) propeller.rotation.x += dt * 9;
+      if (fx.motion) {
+        // Krenger og stamper rolig i dønningene, med egen takt per ubåt.
+        const phase = model.id * 1.7;
+        model.rotation.x = (damaged ? 0.38 : 0) + Math.sin(time * 1.1 + phase) * 0.05;
+        model.rotation.z = (damaged ? -0.14 : 0) + Math.sin(time * 0.8 + phase) * 0.035;
+        if (flag) flag.rotation.y = Math.sin(time * 3.2 + phase) * 0.35 + Math.sin(time * 7.1) * 0.08;
+      }
     }
     this.animateTorpedoes(time);
     this.emitBubbles(dt);
