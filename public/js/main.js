@@ -21,6 +21,17 @@ function show(name) {
   for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
 }
 
+// Menybakgrunnen følger pekeren litt, lagene ulikt mye. Bare med mus, og ikke for den som har
+// bedt om mindre bevegelse.
+if (matchMedia('(pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const backdrop = $('backdrop');
+  window.addEventListener('pointermove', (e) => {
+    if (!screens.game.hidden) return;
+    backdrop.style.setProperty('--px', ((e.clientX / window.innerWidth) * 2 - 1).toFixed(3));
+    backdrop.style.setProperty('--py', ((e.clientY / window.innerHeight) * 2 - 1).toFixed(3));
+  });
+}
+
 const net = new Net();
 const menu = new Menu(net);
 const stage = new Stage($('stage'), $('labels'));

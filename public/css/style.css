@@ -52,12 +52,66 @@ h2 { font-size: 1.6rem; }
 .screen[hidden] { display: none; }
 
 #menu, #lobby {
-  background:
-    linear-gradient(rgba(7, 18, 31, 0.35), rgba(7, 18, 31, 0.8)),
-    url('/assets/img/splash.png') center / cover no-repeat var(--bg);
-  image-rendering: pixelated;
   padding: 16px;
   overflow-y: auto;
+}
+
+/* Menybakgrunnen i lag. Lagene flyttes ulikt mye etter pekeren (--px og --py fra -1 til 1),
+   så havbunnen ser ut til å ligge nærmere enn vannet bak. Lagene er litt større enn skjermen,
+   slik at kantene ikke syns når de flyttes. */
+#backdrop {
+  --px: 0;
+  --py: 0;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+#backdrop .layer {
+  position: absolute;
+  inset: -4%;
+  background: center / cover no-repeat;
+  transition: transform 0.8s ease-out;
+}
+#backdrop .bg {
+  background-image: url('/assets/img/splash-bg.webp');
+  transform: translate(calc(var(--px) * -10px), calc(var(--py) * -6px));
+}
+#backdrop .mid {
+  background-image: url('/assets/img/splash-mid.webp');
+  transform: translate(calc(var(--px) * -26px), calc(var(--py) * -14px));
+}
+#backdrop .shade {
+  inset: 0;
+  background: linear-gradient(rgba(7, 18, 31, 0.35), rgba(7, 18, 31, 0.8));
+}
+#backdrop .sub-track {
+  position: absolute;
+  inset: 0;
+  transform: translate(calc(var(--px) * -40px), calc(var(--py) * -22px));
+  transition: transform 0.8s ease-out;
+}
+/* Ubåten krysser fra høyre mot venstre (baugen peker mot venstre) på halvannet minutt, og
+   starter et stykke inn på skjermen. */
+#backdrop .sub-cruise {
+  position: absolute;
+  top: 14%;
+  left: 0;
+  width: clamp(130px, 18vw, 320px);
+  animation: cruise 90s linear -30s infinite;
+}
+#backdrop .sub {
+  display: block;
+  width: 100%;
+  animation: bob 6s ease-in-out infinite;
+}
+@keyframes cruise {
+  from { transform: translateX(105vw); }
+  to { transform: translateX(-120%); }
+}
+@keyframes bob {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(10px) rotate(1.5deg); }
 }
 
 .menu-card {
@@ -238,6 +292,8 @@ input, select {
 
 @media (prefers-reduced-motion: reduce) {
   .sonar-scope, .waiting::after { animation: none; }
+  #backdrop .sub-cruise, #backdrop .sub { animation: none; }
+  #backdrop .sub-cruise { transform: translateX(6vw); }
 }
 
 dialog {

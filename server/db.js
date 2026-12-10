@@ -32,7 +32,8 @@ let pool = null;
 let ready = null;
 
 function connect() {
-  if (!process.env.DATABASE_URL) return null;
+  // Testsider som Render lager for en pull request, skal ikke blande testspill inn i loggen.
+  if (!process.env.DATABASE_URL || process.env.IS_PULL_REQUEST === 'true') return null;
   if (!pool) {
     pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
     pool.on('error', (err) => console.error('Databasefeil:', err.message));

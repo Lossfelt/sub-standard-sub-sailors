@@ -23,6 +23,7 @@ export class World {
     this.you = you;
     stage.setBoardSize(board.size);
     this.terrain = buildTerrain(stage, board, seed);
+    stage.post.setBackdrop(this.terrain.theme);
     this.trench = trenchShape(stage, board.trenches);
     stage.scene.add(this.terrain.group);
     this.markers = new Markers(stage);

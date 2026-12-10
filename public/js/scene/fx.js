@@ -12,4 +12,5 @@ export const fx = {
   shading: on('toning'), // mørkere nederst og i sprekker på fjell, søyler, vrak og tare
   motion: on('bevegelse'), // tare som svaier, ubåter som krenger og flagg som blafrer
   beam: on('lyskjegle'), // synlig lyskjegle fra frontlyset
+  backdrop: on('bakgrunn'), // bilde av biotopen bak brettet i stedet for fargeovergangen
 };

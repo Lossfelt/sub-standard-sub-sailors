@@ -17,6 +17,13 @@
   </script>
 </head>
 <body>
+  <!-- Menybakgrunn i lag: dypt vann, havbunn og en ubåt som sakte krysser. Ligger bak alle skjermene. -->
+  <div id="backdrop" aria-hidden="true">
+    <div class="layer bg"></div>
+    <div class="layer mid"></div>
+    <div class="sub-track"><div class="sub-cruise"><img class="sub" src="/assets/img/splash-sub.webp" alt=""></div></div>
+    <div class="layer shade"></div>
+  </div>
   <main id="menu" class="screen">
     <div class="menu-card">
       <h1>Sub-standard<br>Sub-sailors</h1>
@@ -137,6 +144,7 @@
     </section>
 
     <div id="banner" class="banner" hidden>
+      <img id="banner-art" class="banner-art" alt="" hidden>
       <h2 id="banner-title"></h2>
       <p id="banner-text"></p>
       <ol id="banner-list" class="summary" hidden></ol>

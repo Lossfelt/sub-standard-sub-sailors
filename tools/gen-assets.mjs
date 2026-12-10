@@ -1,5 +1,5 @@
-// Genererer lydeffekter (ElevenLabs) og tittelbilde (OpenAI) til public/assets.
-// Kjør: node tools/gen-assets.mjs [--force]   Krever ELEVENLABS_API_KEY og OPENAI_API_KEY.
+// Genererer lydeffekter (ElevenLabs) til public/assets. Bildene lages med tools/gen-art.mjs.
+// Kjør: node tools/gen-assets.mjs [--force]   Krever ELEVENLABS_API_KEY.
 import { mkdir, writeFile, access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,11 +25,6 @@ const SOUNDS = [
   ['defeat', 3, 'Short sad descending retro 8-bit chiptune game over jingle'],
 ];
 
-const IMAGE_PROMPT = 'Detailed isometric pixel art of a small yellow submarine hovering above a tiled '
-  + 'seabed diorama deep underwater: mossy stone tiles, jagged underwater mountains, seaweed, coral, '
-  + 'a shipwreck, rising bubbles, faint light shafts from above, a dark navy and teal palette with '
-  + 'warm yellow accents. Moody, cozy, 16-bit game title screen art. No text, no letters, no UI.';
-
 async function exists(path) {
   return access(path).then(() => true, () => false);
 }
@@ -52,20 +47,7 @@ async function genSound([name, seconds, text, loop]) {
   await save(path, Buffer.from(await res.arrayBuffer()));
 }
 
-async function genImage() {
-  const path = join(ROOT, 'img', 'splash.png');
-  if (!FORCE && await exists(path)) return;
-  const res = await fetch('https://api.openai.com/v1/images/generations', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ model: 'gpt-image-2', prompt: IMAGE_PROMPT, size: '1536x1024', quality: 'medium' }),
-  });
-  if (!res.ok) throw new Error(`bilde: HTTP ${res.status} ${await res.text()}`);
-  const json = await res.json();
-  await save(path, Buffer.from(json.data[0].b64_json, 'base64'));
-}
-
-const jobs = [genImage, ...SOUNDS.map((s) => () => genSound(s))];
+const jobs = SOUNDS.map((s) => () => genSound(s));
 let failed = 0;
 for (const job of jobs) {
   try {

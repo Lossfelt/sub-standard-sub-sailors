@@ -182,6 +182,17 @@
   padding: 18px;
 }
 .banner[hidden], .banner.mini[hidden] { display: none; }
+/* Bildet går helt ut til kantene av banneret, over tittelen. */
+.banner-art {
+  display: block;
+  width: calc(100% + 36px);
+  aspect-ratio: 16 / 9;
+  margin: -18px -18px 12px;
+  border-bottom: 3px solid var(--accent);
+}
+.banner-art[hidden], .banner.mini .banner-art { display: none; }
+/* På lave skjermer får ikke banneret plass til både bilde og sluttoversikt. */
+@media (max-height: 700px) { .banner-art { display: none; } }
 .banner p { margin: 0 0 12px; }
 .banner-buttons { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .banner-buttons [hidden] { display: none; }

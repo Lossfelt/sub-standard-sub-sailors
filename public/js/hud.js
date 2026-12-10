@@ -192,7 +192,11 @@ export class Hud {
 
   // canLeave: om knappen tilbake til lobbyen skal vises (verten underveis, alle etter spillet).
   // lines: valgfri liste under teksten, for eksempel sluttoversikten.
-  showBanner(title, text, canLeave = true, lines = []) {
+  // art: bilde øverst, 'victory', 'defeat' eller 'draw' (public/assets/img/end-*.webp).
+  showBanner(title, text, canLeave = true, lines = [], art = null) {
+    const image = $('banner-art');
+    image.hidden = !art;
+    if (art) image.src = `/assets/img/end-${art}.webp`;
     this.el.bannerTitle.textContent = title;
     this.el.bannerText.textContent = text;
     const list = $('banner-list');
