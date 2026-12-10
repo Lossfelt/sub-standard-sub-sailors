@@ -2,7 +2,7 @@
 // ruter. Det som står høyt virker som fjell i reglene. Det som ligger lavt er bare pynt.
 import * as THREE from 'three';
 import { pixelTexture } from './textures.js';
-import { shadeByHeight, shaded } from './shade.js';
+import { shadeByHeight } from './shade.js';
 
 const parent = new THREE.Object3D();
 const child = new THREE.Object3D();
@@ -78,7 +78,7 @@ const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const ONE = v(1, 1, 1);
 
 export function makeWreckParts(rng, rockCount, cellCount) {
-  const wood = new THREE.MeshLambertMaterial({ map: woodTexture(rng), flatShading: true, vertexColors: shaded });
+  const wood = new THREE.MeshLambertMaterial({ map: woodTexture(rng), flatShading: true, vertexColors: true });
   const grain = { low: 0.6, noise: 0.15 };
   return {
     hulls: instanced(hullGeometry(), wood, rockCount),

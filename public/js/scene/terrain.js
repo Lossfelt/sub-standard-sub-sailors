@@ -176,7 +176,6 @@ export function buildTerrain(stage, board, seed) {
       tiles.setGaps(gaps);
     }
     caustics.update(time, stage.cellPixels);
-    decor.sway(time);
   };
 
   const dispose = () => {

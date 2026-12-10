@@ -1,14 +1,10 @@
 // Toning lagt inn som farge per hjørne: mørkt nederst der lite lys når ned, lyst øverst, og litt
 // tilfeldig mørkere i sprekker. Gir dybde uten flere piksler. Fargen ganges med instansfargen.
+// Materialet må ha vertexColors: true, og alle former som deler det, må ha gått gjennom denne,
+// ellers tegnes de svarte.
 import * as THREE from 'three';
-import { fx } from './fx.js';
-
-// Om materialene til de tonede formene skal bruke fargen per hjørne. Må stemme med shadeByHeight,
-// ellers tegnes formene svarte.
-export const shaded = fx.shading;
 
 export function shadeByHeight(geometry, { low = 0.5, high = 1, curve = 1, noise = 0 } = {}) {
-  if (!fx.shading) return geometry;
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox;
   const pos = geometry.attributes.position;

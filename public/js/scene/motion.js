@@ -1,13 +1,10 @@
 // Bevegelse i vertex-shaderen: tare og koraller som svaier i strømmen. Tiden settes én gang per
 // bilde fra World.frame, og deles av alle materialene.
-import { fx } from './fx.js';
-
 export const swayTime = { value: 0 };
 
 // Bøyer formen mer jo høyere opp punktet ligger, med egen takt per instans ut fra posisjonen.
 // height er formens høyde, med midten i origo slik three.js lager kjegler og sylindre.
 export function swayMaterial(material, height, amount) {
-  if (!fx.motion) return material;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uSwayTime = swayTime;
     shader.vertexShader = `uniform float uSwayTime;\n${shader.vertexShader}`.replace(

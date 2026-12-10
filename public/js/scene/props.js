@@ -3,9 +3,8 @@
 import * as THREE from 'three';
 import { key } from '/shared/grid.js';
 import { rockTexture, chimneyTextures, columnTexture } from './groundtex.js';
-import { shadeByHeight, shaded } from './shade.js';
+import { shadeByHeight } from './shade.js';
 import { swayMaterial } from './motion.js';
-import { fx } from './fx.js';
 import { makeWreckParts, placeShip, placeArch, placeTrinket } from './wrecks.js';
 
 const WEED_TINTS = ['#3fae5a', '#2f9450', '#5cc46a', '#2a8a66'];
@@ -91,17 +90,17 @@ function placeRuin(columns, centre, rng) {
 // Fjellruter er et fjell (hovedtopp med småtopper rundt), en rykende vulkan, et skipsvrak eller
 // en ruin. Alle virker likt i reglene. Andelene kommer fra biotopen.
 export function buildRocks(stage, board, rng, theme, parts) {
-  const rockMat = new THREE.MeshLambertMaterial({ map: rockTexture(rng), flatShading: true, vertexColors: shaded });
+  const rockMat = new THREE.MeshLambertMaterial({ map: rockTexture(rng), flatShading: true, vertexColors: true });
   const lava = chimneyTextures(rng);
   const chimneyMat = new THREE.MeshLambertMaterial({
-    map: lava.map, emissiveMap: lava.emissive, emissive: '#ffffff', flatShading: true, vertexColors: shaded,
+    map: lava.map, emissiveMap: lava.emissive, emissive: '#ffffff', flatShading: true, vertexColors: true,
   });
   const count = board.rockList.length;
   const rocks = instanced(rockGeometry(), rockMat, count * 4);
   const chimneys = instanced(chimneyGeometry(), chimneyMat, count * 3);
   // Glødende åpning på toppen av skorsteinen. Lyser av seg selv.
   const glow = instanced(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 7), new THREE.MeshBasicMaterial(), count * 3);
-  const columnMat = new THREE.MeshLambertMaterial({ map: columnTexture(rng), flatShading: true, vertexColors: shaded });
+  const columnMat = new THREE.MeshLambertMaterial({ map: columnTexture(rng), flatShading: true, vertexColors: true });
   const columnShade = { low: 0.55, curve: 0.6, noise: 0.15 };
   const columns = instanced(shadeByHeight(new THREE.CylinderGeometry(0.13, 0.15, 1, 8, 3), columnShade), columnMat, count * 5);
   columns.castShadow = true;
@@ -149,7 +148,7 @@ export function buildRocks(stage, board, rng, theme, parts) {
 }
 
 const lit = () => new THREE.MeshLambertMaterial({ flatShading: true });
-const shadedLit = () => new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: shaded });
+const shadedLit = () => new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true });
 
 // Flat femtakket sjøstjerne som ligger på bunnen.
 function starfishGeometry() {
@@ -178,7 +177,6 @@ export function buildDecor(stage, board, rng, theme, parts) {
   const pebbles = instanced(new THREE.DodecahedronGeometry(0.08, 0), lit(), cells);
   corals.castShadow = true;
   pebbles.castShadow = true;
-  const weedInfo = [];
   const vents = [];
   for (let y = 0; y < board.size; y++) {
     for (let x = 0; x < board.size; x++) {
@@ -198,7 +196,6 @@ export function buildDecor(stage, board, rng, theme, parts) {
         if (roll < weedShare) {
           const h = weedMin + rng.next() * weedRange;
           pos.y = h * 0.25;
-          weedInfo.push({ index: weeds.count, pos, h, phase: rng.next() * 6 });
           place(weeds, pos, new THREE.Vector3(1, h, 1), 0, rng.pick(theme.weedTints ?? WEED_TINTS));
         } else if (roll < coralShare) {
           const h = 0.5 + rng.next() * 0.9;
@@ -215,18 +212,5 @@ export function buildDecor(stage, board, rng, theme, parts) {
       }
     }
   }
-
-  // Tangen svaier svakt i strømmen. Med bevegelse i shaderen bøyer den seg der i stedet.
-  const sway = (time) => {
-    if (fx.motion) return;
-    for (const w of weedInfo) {
-      dummy.position.copy(w.pos);
-      dummy.scale.set(1, w.h, 1);
-      dummy.rotation.set(Math.sin(time * 1.3 + w.phase) * 0.18, 0, Math.cos(time * 1.1 + w.phase) * 0.18);
-      dummy.updateMatrix();
-      weeds.setMatrixAt(w.index, dummy.matrix);
-    }
-    weeds.instanceMatrix.needsUpdate = true;
-  };
-  return { meshes: [weeds, corals, starfish, pebbles], sway, vents };
+  return { meshes: [weeds, corals, starfish, pebbles], vents };
 }

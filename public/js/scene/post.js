@@ -3,7 +3,6 @@
 // Dybden lagres også, slik at alt som står foran noe annet kan få en mørk kontur. Bak brettet kan
 // det ligge et bilde av biotopen (public/assets/img/biome-*.webp) i stedet for fargeovergangen.
 import * as THREE from 'three';
-import { fx } from './fx.js';
 
 const VERTEX = /* glsl */ `
   varying vec2 vUv;
@@ -19,7 +18,7 @@ const FRAGMENT = /* glsl */ `
   uniform vec2 uTexel;      // størrelsen på én spillpiksel i uv
   uniform float uDepthRange; // avstanden mellom kameraets nær- og fjernplan, i verdensenheter
   uniform float uEdge;       // hvor stor dybdeforskjell (i verdensenheter) som gir kontur
-  uniform float uOutline;    // 0 = av, ellers hvor mørk konturen er
+  uniform float uOutline;    // hvor mørk konturen er
   uniform sampler2D tBackdrop;
   uniform float uBackdrop;   // 0 = fargeovergang, 1 = bildet av biotopen
   uniform vec2 uCover;       // skalering som lar bildet dekke skjermen uten å strekkes
@@ -50,7 +49,7 @@ const FRAGMENT = /* glsl */ `
 
   void main() {
     vec4 scene = texture2D(tScene, vUv);
-    vec3 lit = uOutline > 0.0 ? scene.rgb * (1.0 - uOutline * edge()) : scene.rgb;
+    vec3 lit = scene.rgb * (1.0 - uOutline * edge());
 
     // Bakgrunn: lysere blått oppe der lyset kommer fra, nesten svart nederst.
     float depth = distance(vUv, vec2(0.5, 1.1));
@@ -93,7 +92,7 @@ export class PostProcess {
       type: floatOk ? THREE.HalfFloatType : THREE.UnsignedByteType,
       magFilter: THREE.NearestFilter,
       minFilter: THREE.NearestFilter,
-      depthTexture: fx.outline ? new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) : null,
+      depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
     });
     this.material = new THREE.ShaderMaterial({
       uniforms: {
@@ -132,7 +131,7 @@ export class PostProcess {
   // Fargeovergangen vises til bildet er lastet, og hvis det ikke finnes.
   setBackdrop(index) {
     const u = this.material.uniforms;
-    if (!fx.backdrop || this.backdropIndex === index) return;
+    if (this.backdropIndex === index) return;
     this.backdropIndex = index;
     u.uBackdrop.value = 0;
     new THREE.TextureLoader().load(`/assets/img/biome-${index}.webp`, (texture) => {
@@ -157,16 +156,14 @@ export class PostProcess {
   render(scene, camera, time, detail = 1) {
     const u = this.material.uniforms;
     u.uDither.value = 0.3 + 0.7 * detail;
-    if (fx.outline) {
-      // Bunnen skrår bort fra kameraet, så dybden øker litt for hver piksel oppover skjermen.
-      // Terskelen må ligge over det, og det er mer per piksel jo lenger ute man er zoomet.
-      const worldPerPixel = (camera.top - camera.bottom) / camera.zoom / this.target.height;
-      u.uDepthRange.value = camera.far - camera.near;
-      u.uEdge.value = 0.08 + worldPerPixel * 4;
-      // Mørkningen skjer i lineært lys, før gammakorreksjonen, så 0,85 blir omtrent halvparten så
-      // lyst på skjermen. Litt mykere helt utzoomet, der alt er smått.
-      u.uOutline.value = 0.7 + 0.15 * detail;
-    }
+    // Bunnen skrår bort fra kameraet, så dybden øker litt for hver piksel oppover skjermen.
+    // Terskelen må ligge over det, og det er mer per piksel jo lenger ute man er zoomet.
+    const worldPerPixel = (camera.top - camera.bottom) / camera.zoom / this.target.height;
+    u.uDepthRange.value = camera.far - camera.near;
+    u.uEdge.value = 0.08 + worldPerPixel * 4;
+    // Mørkningen skjer i lineært lys, før gammakorreksjonen, så 0,85 blir omtrent halvparten så
+    // lyst på skjermen. Litt mykere helt utzoomet, der alt er smått.
+    u.uOutline.value = 0.7 + 0.15 * detail;
     const { renderer } = this;
     renderer.setRenderTarget(this.target);
     renderer.setClearColor(0x000000, 0);
