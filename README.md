@@ -29,9 +29,12 @@ npm start
   Serveren er fasit og sender hver spiller bare det den spilleren har lov til å vite.
 - `public/` Klienten. three.js med ortografisk kamera, tegnet i lav oppløsning og skalert opp for
   pikselert uttrykk. Brett, fjell og ubåter bygges i kode.
-- `tools/gen-assets.mjs` Genererer lydeffekter (ElevenLabs) og tittelbilde (OpenAI) til
-  `public/assets`. Trenger `ELEVENLABS_API_KEY` og `OPENAI_API_KEY`, og kjøres bare når du vil lage
-  filene på nytt (`--force`).
+- `tools/gen-assets.mjs` Genererer lydeffekter (ElevenLabs) til `public/assets`. Trenger
+  `ELEVENLABS_API_KEY`, og kjøres bare når du vil lage filene på nytt (`--force`).
+- `tools/gen-art.mjs` Genererer bildene (menyen i lag, sluttbanneret og bakgrunnen for hver biotop)
+  med Nano Banana 3 via OpenRouter. Trenger `OPENROUTER_API_KEY`. Rå bilder havner i
+  `tools/art/raw`, og `python3 tools/export-art.py` (Pillow) gjør dem om til WebP i
+  `public/assets/img`. Promptene står i skriptet.
 
 ## Regler slik de er implementert
 

@@ -191,5 +191,5 @@ export function buildTerrain(stage, board, seed) {
     });
     group.removeFromParent();
   };
-  return { group, update, dispose, vents: decor.vents, smokers: rocks.smokers, rng };
+  return { group, update, dispose, vents: decor.vents, smokers: rocks.smokers, rng, theme: THEMES.indexOf(theme) };
 }

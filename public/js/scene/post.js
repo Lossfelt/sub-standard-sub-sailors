@@ -1,6 +1,7 @@
 // Etterbehandling: scenen tegnes først til en lavoppløst flate, og legges så på skjermen med
 // havdyp-bakgrunn, lysstråler ovenfra, vignett og ordnet dithering for pikselkunst-preg.
-// Dybden lagres også, slik at alt som står foran noe annet kan få en mørk kontur.
+// Dybden lagres også, slik at alt som står foran noe annet kan få en mørk kontur. Bak brettet kan
+// det ligge et bilde av biotopen (public/assets/img/biome-*.webp) i stedet for fargeovergangen.
 import * as THREE from 'three';
 import { fx } from './fx.js';
 
@@ -19,6 +20,9 @@ const FRAGMENT = /* glsl */ `
   uniform float uDepthRange; // avstanden mellom kameraets nær- og fjernplan, i verdensenheter
   uniform float uEdge;       // hvor stor dybdeforskjell (i verdensenheter) som gir kontur
   uniform float uOutline;    // 0 = av, ellers hvor mørk konturen er
+  uniform sampler2D tBackdrop;
+  uniform float uBackdrop;   // 0 = fargeovergang, 1 = bildet av biotopen
+  uniform vec2 uCover;       // skalering som lar bildet dekke skjermen uten å strekkes
   uniform float uTime;
   uniform float uDither; // 1 gir fullt prikkemønster, lavere gir roligere flater
   varying vec2 vUv;
@@ -51,6 +55,11 @@ const FRAGMENT = /* glsl */ `
     // Bakgrunn: lysere blått oppe der lyset kommer fra, nesten svart nederst.
     float depth = distance(vUv, vec2(0.5, 1.1));
     vec3 background = mix(vec3(0.030, 0.110, 0.175), vec3(0.004, 0.012, 0.030), smoothstep(0.15, 1.15, depth));
+    if (uBackdrop > 0.0) {
+      // Dempet litt, så brettet står fram. Bildet leses i spillets lave oppløsning og blir pikselert.
+      vec3 picture = texture2D(tBackdrop, (vUv - 0.5) * uCover + 0.5).rgb * 0.7;
+      background = mix(background, picture, uBackdrop);
+    }
     // Lag som legger lys til (kaustikk) kan gi dekning over 1, derfor klemmes den.
     vec3 color = lit + background * (1.0 - clamp(scene.a, 0.0, 1.0));
 
@@ -94,6 +103,9 @@ export class PostProcess {
         uDepthRange: { value: 1 },
         uEdge: { value: 1 },
         uOutline: { value: 0 },
+        tBackdrop: { value: null },
+        uBackdrop: { value: 0 },
+        uCover: { value: new THREE.Vector2(1, 1) },
         uTime: { value: 0 },
         uDither: { value: 1 },
       },
@@ -112,6 +124,34 @@ export class PostProcess {
   setSize(width, height) {
     this.target.setSize(width, height);
     this.material.uniforms.uTexel.value.set(1 / width, 1 / height);
+    this.aspect = width / height;
+    this.updateCover();
+  }
+
+  // Bildet bak brettet for biotopen med dette nummeret (rekkefølgen i THEMES i terrain.js).
+  // Fargeovergangen vises til bildet er lastet, og hvis det ikke finnes.
+  setBackdrop(index) {
+    const u = this.material.uniforms;
+    if (!fx.backdrop || this.backdropIndex === index) return;
+    this.backdropIndex = index;
+    u.uBackdrop.value = 0;
+    new THREE.TextureLoader().load(`/assets/img/biome-${index}.webp`, (texture) => {
+      if (this.backdropIndex !== index) return texture.dispose(); // et nytt spill kom først
+      texture.colorSpace = THREE.SRGBColorSpace;
+      u.tBackdrop.value?.dispose();
+      u.tBackdrop.value = texture;
+      this.imageAspect = texture.image.width / texture.image.height;
+      this.updateCover();
+      u.uBackdrop.value = 1;
+    });
+  }
+
+  // Som background-size: cover. Den delen av bildet som stikker utenfor skjermen, kuttes likt
+  // på begge sider, så midten av bildet havner bak midten av brettet.
+  updateCover() {
+    const image = this.imageAspect ?? 16 / 9;
+    const screen = this.aspect ?? 1;
+    this.material.uniforms.uCover.value.set(Math.min(1, screen / image), Math.min(1, image / screen));
   }
 
   render(scene, camera, time, detail = 1) {

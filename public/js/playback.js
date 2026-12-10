@@ -159,13 +159,13 @@ export function showGameOver(game, over) {
   const lines = summaryLines(game, over);
   if (over.winner === game.you) {
     play('victory', 0.7);
-    hud.showBanner('Seier!', 'Du er den siste ubåten som flyter. Sånn noenlunde.', true, lines);
+    hud.showBanner('Seier!', 'Du er den siste ubåten som flyter. Sånn noenlunde.', true, lines, 'victory');
   } else if (over.winner) {
     play('defeat', 0.7);
-    hud.showBanner('Senket', `${game.playerName(over.winner)} vant. Havbunnen er i det minste rolig.`, true, lines);
+    hud.showBanner('Senket', `${game.playerName(over.winner)} vant. Havbunnen er i det minste rolig.`, true, lines, 'defeat');
   } else {
     play('defeat', 0.7);
-    hud.showBanner('Uavgjort', 'Alle sank. Ingen vant. Typisk.', true, lines);
+    hud.showBanner('Uavgjort', 'Alle sank. Ingen vant. Typisk.', true, lines, 'draw');
   }
 }
 
@@ -188,7 +188,7 @@ export async function playRound(game, msg) {
   game.applyView();
   if (wasAlive && !view.me.alive && !msg.over) {
     const isHost = game.players.find((p) => p.id === game.you)?.host ?? false;
-    game.hud.showBanner('Senket', 'Du følger resten av spillet som tilskuer og ser hele kartet.', isHost);
+    game.hud.showBanner('Senket', 'Du følger resten av spillet som tilskuer og ser hele kartet.', isHost, [], 'defeat');
   }
   if (msg.over) showGameOver(game, msg.over);
   game.beginRound();
