@@ -1,6 +1,5 @@
 // Enkle lavpoly-modeller bygget av grunnformer. Pikseleringen i rendereren gjør resten.
 import * as THREE from 'three';
-import { fx } from './fx.js';
 import { hullTexture, towerTexture, flagTexture } from './subtex.js';
 
 function part(geometry, material, x = 0, y = 0, z = 0) {
@@ -18,7 +17,7 @@ export function makeSub(colorHex, variant = 'normal') {
   if (wreck) base.lerp(new THREE.Color('#1c2f33'), 0.6);
   const extra = ghost ? { transparent: true, opacity: 0.42, depthWrite: false } : {};
   // Platefuger, nagler, lapper og rust syns først når man zoomer inn. Forhåndsvisningen er blank.
-  const textured = fx.texture && !ghost;
+  const textured = !ghost;
   const hullMat = new THREE.MeshLambertMaterial({
     color: base, flatShading: true, ...extra, ...(textured ? { map: hullTexture(colorHex, wreck) } : {}),
   });
@@ -33,7 +32,7 @@ export function makeSub(colorHex, variant = 'normal') {
   const group = new THREE.Group();
   group.rotation.order = 'YXZ'; // kurs først, så krenging (x) og stamping (z) i ubåtens egne akser
   const mats = { hullMat, towerMat, darkMat, glassMat, extra, ghost, wreck };
-  const propeller = fx.shape ? buildDetailed(group, mats) : buildClassic(group, mats);
+  const propeller = buildDetailed(group, mats);
   group.scale.setScalar(1.7);
   group.userData.propeller = propeller;
   if (wreck) {
@@ -41,26 +40,6 @@ export function makeSub(colorHex, variant = 'normal') {
     group.userData.propeller = null;
   }
   return group;
-}
-
-// Den opprinnelige ubåten: kapsel, boks som tårn og kule som baugvindu.
-function buildClassic(group, { hullMat, towerMat, darkMat, glassMat }) {
-  const propeller = part(new THREE.BoxGeometry(0.03, 0.22, 0.05), darkMat, -0.43, 0, 0);
-  const hull = part(new THREE.CapsuleGeometry(0.16, 0.34, 2, 8), hullMat);
-  hull.rotation.z = Math.PI / 2;
-  group.add(
-    hull,
-    part(new THREE.BoxGeometry(0.1, 0.3, 0.03), darkMat, -0.34, 0, 0),
-    part(new THREE.BoxGeometry(0.1, 0.03, 0.3), darkMat, -0.34, 0, 0),
-    propeller,
-    part(new THREE.BoxGeometry(0.17, 0.13, 0.13), towerMat, 0.03, 0.19, 0),
-    part(new THREE.BoxGeometry(0.035, 0.14, 0.035), darkMat, 0.07, 0.31, 0),
-    part(new THREE.SphereGeometry(0.08, 6, 4), glassMat, 0.29, 0.03, 0),
-    part(new THREE.SphereGeometry(0.035, 5, 3), glassMat, 0.08, 0.04, 0.155), // koøyer
-    part(new THREE.SphereGeometry(0.035, 5, 3), glassMat, 0.08, 0.04, -0.155),
-    part(new THREE.BoxGeometry(0.42, 0.03, 0.2), darkMat, -0.02, -0.15, 0), // kjøl
-  );
-  return propeller;
 }
 
 // Dråpeformet skrog dreid fra en profil: (radius, posisjon langs skroget fra hekk til baug).
@@ -192,7 +171,7 @@ export function addHeadlight(sub) {
   const lamp = new THREE.PointLight('#ffe2a0', 2.4, 3.4, 1.4);
   lamp.position.set(0.3, -0.12, 0);
   sub.add(lamp);
-  if (fx.beam) sub.add(makeBeam(lamp.position));
+  sub.add(makeBeam(lamp.position));
   return lamp;
 }
 
