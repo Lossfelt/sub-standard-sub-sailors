@@ -5,6 +5,7 @@ forslag. Stjerne (★) betyr at jeg tror idéen gir mye moro for innsatsen.
 
 ## Skal gjøres
 
+- Prøvespille den nye sonarmodellen (grenen med peilinger): passiv sonar gir kiler og avstandsbånd i stedet for ruter, fart gjør døv, faste etiketter på sterke kontakter, aktiv sonar (ping) i stedet for fokusert sonar, og andres torpedoer høres som peilinger til de ligger og leter. Beholde, justere eller forkaste. Balansen kan sjekkes i spilloggen (`data.sonar = 'bearing'`)
 - Avgjøre om valget mellom skrått og rett brett skal bli permanent, og eventuelt flytte knappen til en innstillingsmeny
 
 ## Gjort nylig
@@ -31,7 +32,7 @@ forslag. Stjerne (★) betyr at jeg tror idéen gir mye moro for innsatsen.
 
 ## Nye tanker fra Levin
 
-- Torpedoer som ikke ses nøyaktig med en gang: langt unna hører man bare generelle lyder omtrent der torpedoen er og går. Jo nærmere man er, jo mer presis blir ruten og cellen. Når man er ganske nær, eller torpedoen har vært på kartet noen runder, ser man den helt nøyaktig. (Første steg er gjort: andres torpedoer i fart høres som spredte røde ringer.)
+- Torpedoer som ikke ses nøyaktig med en gang: langt unna hører man bare generelle lyder omtrent der torpedoen er og går. Jo nærmere man er, jo mer presis blir ruten og cellen. Når man er ganske nær, eller torpedoen har vært på kartet noen runder, ser man den helt nøyaktig. (Første steg er gjort: andres torpedoer i fart høres som spredte røde ringer. Neste steg prøves i grenen med peilinger: torpedopeilinger som blir skarpere jo nærmere de er.)
 
 ## Fra idédokumentet
 
@@ -53,9 +54,9 @@ forslag. Stjerne (★) betyr at jeg tror idéen gir mye moro for innsatsen.
 
 - ★ **Reprise etter spillet.** Spill av hele kampen med alt avslørt: alle ubåter, baner og bomskudd.
   Halve moroa med skjult informasjon er å se etterpå hvor nære man var.
-- ★ **Peiling i stedet for posisjon på lang avstand.** Fjerne kontakter gir bare retning (en strek
+- ★ **Peiling i stedet for posisjon på lang avstand.** (Prøves i grenen med peilinger.) Fjerne kontakter gir bare retning (en strek
   over kartet), nære gir rute. Da må man krysspeile fra to steder, som er selve ubåtfølelsen.
-- ★ **Aktiv sonar som risikabelt valg.** Ett ping avslører alt innenfor en radius, men avslører også
+- ★ **Aktiv sonar som risikabelt valg.** (Prøves i grenen med peilinger, som en sektor.) Ett ping avslører alt innenfor en radius, men avslører også
   deg for hele kartet. I dag står det at ingen bruker det, men som desperat siste utvei er det dramatisk.
 - ★ **Sluttspill-press.** Bot-mot-bot og to-spiller-sluttspill kan dra ut. Idéer: brettet krymper
   (vulkanutbrudd spiser kanten), eller all støy øker gradvis etter runde N.

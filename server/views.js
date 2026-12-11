@@ -2,7 +2,8 @@
 // spilltilstanden til en levende spiller, slik at skjult informasjon ikke kan leses i nettleseren.
 import { CONFIG } from '../shared/config.js';
 
-// Alle hører hvor torpedoene er, men bare eieren (og tilskuere) vet målet og hvor lenge de varer.
+// Egne torpedoer kjenner man. Andres høres bare som peilinger, til de ligger ved målet og
+// leter: da pinger de og vises for alle. Bare eieren (og tilskuere) vet målet og hvor lenge de varer.
 const torpedoFor = (t, id, full) => {
   const mine = t.owner === id;
   // Kursen er retningen på det siste steget den tok, slik at modellen kan peke riktig vei.
@@ -26,7 +27,9 @@ export function buildView(match, id) {
       x: me.x, y: me.y, vx: me.vx, vy: me.vy, alive: me.alive, idle: me.idle ?? 0,
       damage: me.damage && { repairs: me.damage.repairs, left: me.damage.left },
     },
-    torpedoes: state.torpedoes.map((t) => torpedoFor(t, id, false)),
+    torpedoes: state.torpedoes
+      .filter((t) => t.owner === id || t.step >= t.path.length)
+      .map((t) => torpedoFor(t, id, false)),
     alive: Object.fromEntries(state.subs.map((s) => [s.id, s.alive])),
     // Senkede spillere og sluttskjermen får se alt.
     reveal: spectating ? {
@@ -36,28 +39,16 @@ export function buildView(match, id) {
   };
 }
 
-// Lyden av andres torpedoer: rutene den gikk gjennom denne runden, men spredt litt tilfeldig,
-// slik at man aner retning og opphav uten å få den nøyaktige banen. De to første rutene etter
-// utskyting (før den er armert) høres ikke, ellers ville lyden pekt rett på den som skjøt.
-function torpedoSounds(match, ev, id) {
-  const { size } = match.board;
-  const blur = CONFIG.torpedo.soundBlur;
-  const launched = new Set(ev.launches.map((l) => l.id));
-  const jitter = (v) => Math.min(size - 1, Math.max(0, v + Math.floor(Math.random() * (2 * blur + 1)) - blur));
-  return ev.torpedoTracks
-    .filter((t) => t.owner !== id)
-    .map((t) => (launched.has(t.id) ? t.path.slice(CONFIG.torpedo.minRange - 1) : t.path).map(([x, y]) => [jitter(x), jitter(y)]))
-    .filter((cells) => cells.length);
-}
+// Peilingene uten fasit: hvilken ubåt eller torpedo de gjelder, vet bare serveren.
+const bearingsFor = (ev, id) => (ev.bearings[id] ?? []).map(({ target, ...b }) => b);
 
 export function buildReport(match, ev, id, wasAlive) {
   return {
     round: ev.round,
     move: wasAlive ? ev.moves[id] : null,
     action: ev.actions[id]?.type ?? null,
-    contacts: ev.contacts[id] ?? [],
+    bearings: bearingsFor(ev, id),
     focus: ev.focus[id] ?? null,
-    launchesHeard: ev.launches.filter((l) => l.owner !== id).length,
     // Eksplosjoner og senkninger høres av alle, med posisjon.
     explosions: ev.explosions.map((e) => ({
       x: e.x, y: e.y, kind: e.kind, mine: e.owner === id, onMe: e.victim === id,
@@ -68,7 +59,6 @@ export function buildReport(match, ev, id, wasAlive) {
     collision: ev.collisions.find((c) => c.ids.includes(id)) ?? null,
     repair: ev.repairs[id] ?? null,
     torpedoTracks: ev.torpedoTracks.filter((t) => t.owner === id),
-    torpedoSounds: torpedoSounds(match, ev, id),
     // Tilskuere ser alt som skjedde, slik at alle ubåter og torpedoer kan animeres.
     reveal: wasAlive ? null : { moves: ev.moves, tracks: ev.torpedoTracks },
   };
