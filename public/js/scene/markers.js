@@ -36,6 +36,42 @@ class CellLayer {
   }
 }
 
+// Peilinger: kiler av ruter som lyser additivt, slik at der to peilinger krysser hverandre,
+// lyser det sterkere. Hver rute får sin egen farge og styrke.
+const color = new THREE.Color();
+class BearingLayer {
+  constructor(stage) {
+    this.stage = stage;
+    const material = new THREE.MeshBasicMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.capacity = stage.boardSize ** 2 * 8;
+    this.mesh = new THREE.InstancedMesh(FLAT, material, this.capacity);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    stage.scene.add(this.mesh);
+  }
+
+  // cells: [x, y, farge, styrke 0-1]
+  set(cells) {
+    const list = cells.slice(0, this.capacity);
+    this.mesh.count = list.length;
+    list.forEach(([x, y, hex, strength], i) => {
+      dummy.position.copy(this.stage.cellToWorld(x, y, 0.011));
+      dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, dummy.matrix);
+      this.mesh.setColorAt(i, color.set(hex).multiplyScalar(strength));
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+
+  dispose() {
+    this.mesh.material.dispose();
+    this.mesh.removeFromParent();
+  }
+}
+
 export class Markers {
   constructor(stage) {
     this.stage = stage;
@@ -58,6 +94,20 @@ export class Markers {
       hover: layer({ color: '#ffffff', map: outline, opacity: 0.8, height: 0.026 }),
     };
     this.contacts = [];
+    this.bearings = new BearingLayer(stage);
+    this.bearingLabels = [];
+  }
+
+  // Peilingene og en etikett ("A", "T1", "Ping" ...) der hver av dem trolig ligger.
+  setBearings(cells, labels) {
+    this.bearings.set(cells);
+    this.bearingLabels.forEach((l) => l.remove());
+    this.bearingLabels = labels.map(({ x, y, text, kind, opacity }) => {
+      const label = this.stage.addLabel(`bearing ${kind}`, text);
+      label.pos.copy(this.stage.cellToWorld(x, y, 0.7));
+      label.el.style.opacity = opacity;
+      return label;
+    });
   }
 
   set(name, cells) {
@@ -107,6 +157,8 @@ export class Markers {
 
   dispose() {
     this.setContacts([]);
+    this.setBearings([], []);
+    this.bearings.dispose();
     Object.values(this.layers).forEach((l) => l.dispose());
     this.textures.forEach((t) => t.dispose());
   }

@@ -4,6 +4,7 @@ import { CONFIG } from '../shared/config.js';
 import {
   key, dist, accelerate, moveSub, isBlocked, speedOf, canTarget,
 } from '../shared/grid.js';
+import { bearingPoint } from '../shared/sonar.js';
 
 const ACCELS = [null, 'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const CONTACT_MAX_AGE = 3;
@@ -13,27 +14,40 @@ export class Bot {
     this.id = id;
     this.board = board;
     this.rng = rng;
-    this.contacts = []; // { x, y, round, vx, vy }
+    this.contacts = []; // { x, y, round, vx, vy, sure, label }
     this.waypoint = null;
     this.waypointAge = 0;
     this.danger = null; // { x, y, until } - sted boten vil bort fra
   }
 
   observe(report, view) {
-    const { round } = view;
-    // To kontakter på rad nær hverandre tolkes som samme ubåt, og gir et anslag på farten.
-    const add = (x, y) => {
-      const prev = this.contacts.find((c) => c.round === round - 1 && dist(c.x, c.y, x, y) <= CONFIG.maxSpeed);
-      this.contacts.push({ x, y, round, vx: prev ? x - prev.x : 0, vy: prev ? y - prev.y : 0 });
+    const { round, me } = view;
+    // Kontakter på rad nær hverandre (eller med samme etikett) tolkes som samme ubåt, og gir et
+    // anslag på farten. sure: nøyaktig rute eller et lite område, ikke bare et grovt anslag.
+    const add = (x, y, sure, label = null) => {
+      const prev = this.contacts.find((c) => c.round === round - 1
+        && (label ? c.label === label : dist(c.x, c.y, x, y) <= CONFIG.maxSpeed));
+      this.contacts.push({ x, y, round, sure, label, vx: prev ? x - prev.x : 0, vy: prev ? y - prev.y : 0 });
     };
-    report.contacts.forEach((c) => add(c.x, c.y));
-    if (report.focus?.found) {
-      if (report.focus.exact) report.focus.positions.forEach(([x, y]) => add(x, y));
-      else add(report.focus.cx, report.focus.cy);
+    if (report.focus?.found) report.focus.positions.forEach(([x, y]) => add(x, y, true));
+    for (const b of report.bearings) {
+      const p = bearingPoint(this.board, b);
+      if (b.kind === 'torpedo') {
+        // En torpedo som høres nær er farlig: kom deg unna der den er på vei.
+        if (b.range && b.range[0] <= 5) this.danger = { x: p.x, y: p.y, until: round + 1 };
+      } else if (b.kind === 'ping' && b.lit) {
+        // Noen har funnet oss: bort fra der vi er, og svar mot den som pinget.
+        this.danger = { x: me.x, y: me.y, until: round + 2 };
+        add(p.x, p.y, true);
+      } else if (b.range) {
+        add(p.x, p.y, b.strength !== 'medium' || b.kind === 'ping', b.label);
+      } else {
+        this.lead = { x: p.x, y: p.y, round }; // svak peiling: noe å gå og se etter
+      }
     }
     for (const e of report.explosions) {
-      if (e.kind === 'hit' && !e.onMe) add(e.x, e.y); // en skadet ubåt ligger der
-      if (dist(e.x, e.y, view.me.x, view.me.y) <= 2) {
+      if (e.kind === 'hit' && !e.onMe) add(e.x, e.y, true); // en skadet ubåt ligger der
+      if (dist(e.x, e.y, me.x, me.y) <= 2) {
         this.danger = { x: e.x, y: e.y, until: round + 3 };
       }
     }
@@ -47,7 +61,7 @@ export class Bot {
     const { me } = view;
     return this.contacts
       .filter((c) => c.x !== me.x || c.y !== me.y)
-      .sort((a, b) => b.round - a.round)[0] ?? null;
+      .sort((a, b) => b.round - a.round || b.sure - a.sure)[0] ?? null;
   }
 
   chooseAction(view) {
@@ -56,11 +70,16 @@ export class Bot {
     const contact = this.freshestContact(view);
     if (!contact) return this.checkPit(me);
     const age = round - contact.round;
-    const fireChance = [0.8, 0.5, 0.3, 0.15][age] ?? 0;
+    const fireChance = (contact.sure ? [0.8, 0.5, 0.3, 0.15] : [0.3, 0.1])[age] ?? 0;
     const busy = view.torpedoes.filter((t) => t.mine).length >= 2;
     const aim = this.aimPoint(me, contact, age);
     if (!busy && aim && this.rng.chance(fireChance)) return { type: 'fire', ...aim };
-    if (age >= 1 && this.rng.chance(0.5)) return { type: 'focus', x: contact.x, y: contact.y };
+    // Et usikkert eller gammelt anslag sjekkes med en ping, selv om det avslører oss.
+    const unsure = age >= 1 || !contact.sure;
+    const near = dist(me.x, me.y, contact.x, contact.y) <= CONFIG.sonar.ping.range;
+    if (unsure && near && (contact.x !== me.x || contact.y !== me.y) && this.rng.chance(0.4)) {
+      return { type: 'focus', x: contact.x, y: contact.y };
+    }
     return { type: 'listen' };
   }
 
@@ -89,6 +108,11 @@ export class Bot {
     this.waypointAge += 1;
     if (contact && dist(me.x, me.y, contact.x, contact.y) > 6) {
       this.waypoint = { x: contact.x, y: contact.y };
+      return;
+    }
+    if (this.lead && view.round - this.lead.round <= 1) {
+      this.waypoint = { x: this.lead.x, y: this.lead.y };
+      this.waypointAge = 0;
       return;
     }
     const reached = this.waypoint && dist(me.x, me.y, this.waypoint.x, this.waypoint.y) <= 1;

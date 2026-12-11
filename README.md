@@ -43,22 +43,32 @@ var åpent for tolkning er dette valgt:
 
 - **Én manøver og én handling per runde.** Manøver er å endre farten ett nivå i én av åtte retninger (eller holde). En diagonal endrer
   begge akser, og avvises hvis én av aksene allerede er på maks.
-  Handling er lytt, fokuser sonar, torpedo eller reparer. Passiv sonar virker alltid, unntatt når
-  du fokuserer.
+  Handling er lytt, aktiv sonar (ping), torpedo eller reparer. Passiv sonar virker alltid, unntatt når
+  du pinger. Utskytinger, torpedoer og andres pinger hører du uansett.
 - **Avstand** telles i ruter der diagonaler er ett steg. **Fartsnivå** er den største av de to
   aksene, så fart 2 øst + 1 nord er nivå 2.
-- **Oppdagelse** er prosentpoeng: støy minus avstand. Skyter du på avstand 10 er sjansen 40 %.
-  En kontakt viser nøyaktig rute der ubåten var da runden var ferdig, uten å si hvem det er.
+- **Passiv sonar gir peilinger, ikke ruter.** Signalet er støy minus avstand, gropdemping og egen
+  døvhet i fart (5 ved fart 1, 12 ved fart 2). Ingen terning: signalet avgjør hva du får.
+  Svakt signal (5–14) gir en bred kile (±30°) uten avstand. Middels (15–29) gir en smalere kile
+  (±18°) og et avstandsbånd på ±3 ruter. Sterkt (30+) gir ±10° og ±1 rute, altså et lite område
+  alene, og en fast etikett (kontakt A, B ...) som følger samme ubåt resten av spillet. Hvem det er,
+  sies ikke. Peilingene har litt tilfeldig feil, men den sanne posisjonen ligger alltid inni.
+  De blekner over tre runder, og der to kiler krysser hverandre lyser det sterkere.
+- **Aktiv sonar (ping)** sender en puls i en sektor (±22°, 9 ruter) mot ruten du velger, og finner alle
+  ubåter der nøyaktig, også i fart. Men alle innen 16 ruter får en skarp peiling på deg, og de du fant
+  får vite at de er funnet.
 - **Torpedoen** skytes fra der du står før du flytter deg. Den armeres når den når den
   tredje ruten på banen sin (samme avstand som minste sikteavstand), og varer i fem runder. En ubåt i naboruten får ett 50 %-kast per torpedo per runde.
-  Armert skiller den ikke mellom venn og fiende, så du kan treffe deg selv hvis du kjører etter den. Alle ser posisjonen
-  til alle torpedoer, men ikke hvem som skjøt eller hvor de er på vei.
+  Armert skiller den ikke mellom venn og fiende, så du kan treffe deg selv hvis du kjører etter den.
+  Andres torpedoer i fart hører du som peilinger (støy 35) som blir skarpere jo nærmere de er, med en
+  etikett (T1, T2 ...) per torpedo. Står peilingen stille mens lyden øker, kommer den rett mot deg.
+  Når en torpedo ligger ved målet og leter, pinger den og vises for alle.
 - **Kollisjon:** ubåter kan passere gjennom hverandre. Ender to i samme rute, og minst én kjørte dit
   den runden, er det 50 % sjanse for kollisjon. Den stopper begge og skader dem som et indirekte treff.
-- **Eksplosjoner og senkninger** høres av alle med posisjon. Torpedoskudd høres av alle uten
-  posisjon, med mindre den passive sonaren også fanger opp ubåten.
+- **Eksplosjoner og senkninger** høres av alle med posisjon. Et torpedoskudd (støy 50) gir en
+  peiling på den som skjøt til alle som hører det.
 - **Brettkant og fjell** stopper ubåten helt (begge akser).
-- **Fjell** (og undersjøiske vulkaner, som bare er et annet utseende) blokkerer bevegelse, gir sonarskygge for både passiv og fokusert sonar, og får
+- **Fjell** (og undersjøiske vulkaner, som bare er et annet utseende) blokkerer bevegelse, gir sonarskygge for både passiv og aktiv sonar, og får
   torpedoer til å eksplodere.
 - **Reparasjon:** runden du blir truffet teller ikke. Av de tre neste rundene må to brukes på å reparere.
 - **Brettet** er 6 + 2 × antall spillere ruter i hver retning, og endres ikke underveis.
@@ -100,7 +110,7 @@ Kallenavn lagres ikke, bare spiller-ID og om det var en bot.
   commit (`version`) og hele rundeloggen i `data` (hver ubåts ordre, posisjon, støy, hvem som
   hørte hvem, treff og senkninger).
 - `game_players`: én rad per spiller per spill, med plassering og sammendrag i `stats`
-  (torpedoer, fokuserte sonarer, reparasjoner, drap, runder hørt, første runde hørt, runder i
+  (torpedoer, aktive sonarer (`focus`), reparasjoner, drap, runder hørt, første runde hørt, runder i
   grop, snittfart, snittstøy og betenkningstid).
 
 Eksempel: hvor mange torpedoer vinnerne skyter sammenlignet med de andre, i spill med mennesker.

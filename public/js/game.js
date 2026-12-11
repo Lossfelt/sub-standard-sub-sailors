@@ -3,13 +3,19 @@
 import { CONFIG, DIRS } from '/shared/config.js';
 import { makeBoard } from '/shared/board.js';
 import {
-  accelerate, moveSub, canTarget, areaCells, dist, linePath, inBounds, key, inBaffles, noiseOf, inPit,
+  accelerate, moveSub, canTarget, dist, linePath, inBounds, key, inBaffles, noiseOf, inPit, speedOf,
 } from '/shared/grid.js';
+import { bearingCells, bearingPoint, pingSector } from '/shared/sonar.js';
 import { attachInput } from './scene/input.js';
 import { World } from './world.js';
 import { play } from './audio.js';
 import { cellName, COMPASS, describeSpeed } from './texts.js';
 import { playRound, showGameOver } from './playback.js';
+
+// Farge og lysstyrke per peiling. Lysene legges sammen der kilene krysser hverandre.
+const BEARING_COLOR = { sub: '#ffb347', launch: '#ffb347', torpedo: '#ff5340', ping: '#58d6ff' };
+const BEARING_LIGHT = { strong: 0.5, medium: 0.34, weak: 0.18, ping: 0.55 };
+const LAUNCH_TEXT = 'Skudd';
 
 const HINTS = {
   listen: 'Lytter passivt etter alle ubåter.',
@@ -35,6 +41,7 @@ export class Game {
     this.view = msg.view;
     this.submitted = msg.submitted;
     this.contacts = []; // { x, y, round }
+    this.bearings = []; // peilingene fra rapportene, med runden de ble tatt
     this.booms = []; // { x, y, round }
     this.over = false;
     this.queue = Promise.resolve();
@@ -70,7 +77,9 @@ export class Game {
   saveMemory() {
     try {
       this.playedRound = this.view.round;
-      const memory = { round: this.playedRound, contacts: this.contacts, booms: this.booms, log: this.hud.entries };
+      const memory = {
+        round: this.playedRound, contacts: this.contacts, bearings: this.bearings, booms: this.booms, log: this.hud.entries,
+      };
       sessionStorage.setItem(this.memoryKey, JSON.stringify(memory));
     } catch { /* uten lagring mister man bare historikken ved gjenoppkobling */ }
   }
@@ -81,6 +90,7 @@ export class Game {
       if (!memory) return false;
       this.playedRound = memory.round;
       this.contacts = memory.contacts;
+      this.bearings = memory.bearings ?? [];
       this.booms = memory.booms;
       this.hud.restoreLog(memory.log);
       return true;
@@ -112,12 +122,38 @@ export class Game {
       const age = view.round - c.round;
       return { x: c.x, y: c.y, age, fade: age / (memory + 1) };
     }));
+    this.showBearings();
     this.booms = this.booms.filter((b) => view.round - b.round < 2);
     world.markers.set('boom', this.booms.map((b) => [b.x, b.y]));
     hud.setRound(view.round + 1);
     hud.setHull(me);
     hud.setClock(view.timeLeft);
     this.refreshPlayers();
+  }
+
+  // Peilinger på ubåter blekner over noen runder. Torpedoer flytter seg så fort at bare
+  // ferske peilinger på dem er til nytte.
+  showBearings() {
+    const { round } = this.view;
+    const memory = CONFIG.sonar.memory;
+    this.bearings = this.bearings.filter((b) => round - b.round < (b.kind === 'torpedo' ? 1 : memory));
+    const cells = [];
+    const labels = [];
+    const named = new Set(); // bare den nyeste etiketten per kontakt, ellers flyter de over hverandre
+    for (const b of [...this.bearings].reverse()) {
+      const age = round - b.round;
+      const fade = 1 - age / memory;
+      const light = BEARING_LIGHT[b.strength] * fade;
+      for (const [x, y] of bearingCells(this.board, b)) cells.push([x, y, BEARING_COLOR[b.kind], light]);
+      const text = b.kind === 'ping' ? 'Ping' : b.label ?? (b.kind === 'launch' ? LAUNCH_TEXT : null);
+      if (text && b.range && !(b.label && named.has(b.label))) {
+        if (b.label) named.add(b.label);
+        labels.push({
+          ...bearingPoint(this.board, b), kind: b.kind, text: age ? `${text} -${age}` : text, opacity: Math.max(0.35, fade),
+        });
+      }
+    }
+    this.world.markers.setBearings(cells, labels);
   }
 
   refreshPlayers() {
@@ -168,14 +204,16 @@ export class Game {
     const coughing = v.vx === 0 && v.vy === 0 && me.idle > 0;
     const damping = inPit(this.board, moved.x, moved.y) ? CONFIG.pits.damping : 0;
     const noise = Math.max(0, noiseOf(v.vx, v.vy, order.action.type, me.idle) - damping);
-    hud.setReadout(describeSpeed(v.vx, v.vy) + (moved.bumped ? ' (krasj!)' : ''), noise, coughing, damping > 0);
+    const deaf = CONFIG.sonar.deafness[speedOf(moved.vx, moved.vy)];
+    const speed = describeSpeed(v.vx, v.vy) + (moved.bumped ? ' (krasj!)' : '') + (deaf ? `, hører -${deaf}` : '');
+    hud.setReadout(speed, noise, coughing, damping > 0);
     world.showGhost(me, this.sent ? null : moved);
-    this.refreshSelection(moved.path.length > 0);
+    this.refreshSelection();
     hud.setLocked(this.sent);
     hud.setSend(!this.sent && !this.needsCell(), this.sent ? 'Venter på de andre ...' : 'Send ordre');
   }
 
-  refreshSelection(moving) {
+  refreshSelection() {
     const { me, torpedoes } = this.view;
     const { markers } = this.world;
     const { type, x, y } = this.order.action;
@@ -184,10 +222,17 @@ export class Game {
     const targets = torpedoes.filter((t) => t.mine).map((t) => [t.tx, t.ty]);
     let hint = HINTS[type];
     if (type === 'focus') {
-      if (placed) markers.set('area', areaCells(this.board.size, x, y));
+      if (placed) {
+        // Sektoren regnes fra der vi står når runden avgjøres, altså etter flyttet.
+        const v = accelerate(me.vx, me.vy, this.order.accel);
+        const end = moveSub(this.board, me.x, me.y, v.vx, v.vy);
+        const sector = pingSector(this.board, end, x, y);
+        markers.set('area', sector.cells);
+        markers.set('blocked', sector.hidden);
+      }
       hint = placed
-        ? `Søker rundt ${cellName(x, y)}. ${moving ? 'I fart: bare ja eller nei.' : 'Stille: nøyaktig rute.'}`
-        : 'Trykk på midtruten i området du vil søke.';
+        ? `Pinger mot ${cellName(x, y)}. Alt i sektoren blir funnet, men alle innen ${CONFIG.sonar.ping.heard} ruter hører hvor du er.`
+        : 'Trykk på en rute i retningen du vil pinge.';
     }
     if (type === 'fire') {
       markers.set('blocked', this.tooClose(me));
@@ -250,8 +295,10 @@ export class Game {
     if (!this.canEdit()) return;
     const { me } = this.view;
     const { type } = this.order.action;
-    if (type === 'focus') this.order.action = { type, x, y };
-    else if (type === 'fire') {
+    if (type === 'focus') {
+      if (x === me.x && y === me.y) return;
+      this.order.action = { type, x, y };
+    } else if (type === 'fire') {
       if (!canTarget(this.board, me.x, me.y, x, y)) {
         this.hud.setHint('Dit kan du ikke skyte: for nært, eller et fjell.');
         return;

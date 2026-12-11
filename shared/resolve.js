@@ -2,9 +2,11 @@
 // slik at den kan enhetstestes og gjenbrukes av server og bots.
 import { CONFIG } from './config.js';
 import {
-  key, inBounds, dist, linePath, hasLineOfSight, accelerate, moveSub,
-  canTarget, areaCells, inBaffles, noiseOf, pitDamping,
+  key, inBounds, dist, linePath, accelerate, moveSub, canTarget, noiseOf,
 } from './grid.js';
+import {
+  signalMargin, gradeFor, canHear, makeBearing, pingSector,
+} from './sonar.js';
 
 const T = CONFIG.torpedo;
 
@@ -12,7 +14,7 @@ function effectiveAction(state, sub, order) {
   const a = order?.action;
   if (!a) return { type: 'listen' };
   if (a.type === 'fire' && canTarget(state.board, sub.x, sub.y, a.x, a.y)) return a;
-  if (a.type === 'focus' && inBounds(state.board.size, a.x, a.y)) return a;
+  if (a.type === 'focus' && inBounds(state.board.size, a.x, a.y) && (a.x !== sub.x || a.y !== sub.y)) return a;
   if (a.type === 'repair' && sub.damage) return a;
   return { type: 'listen' };
 }
@@ -147,59 +149,98 @@ function runRepairs(state, ev) {
   }
 }
 
-function focusedSonar(state, listener, action, ev) {
-  const { board } = state;
-  const exact = ev.moves[listener.id].path.length === 0; // stillestående gir nøyaktig rute
-  const cells = [];
-  const hidden = [];
-  for (const [x, y] of areaCells(board.size, action.x, action.y)) {
-    // Fjell og egen propell (baffles) gir sonarskygge også for fokusert sonar.
-    const open = !board.rocks.has(key(x, y)) && hasLineOfSight(board, listener.x, listener.y, x, y)
-      && !inBaffles(listener.vx, listener.vy, x - listener.x, y - listener.y);
-    (open ? cells : hidden).push([x, y]);
+// Faste etiketter (Kontakt A, B ...) på ubåter man har hørt tydelig, per lytter. Hvem som er
+// hvem, avsløres ikke, men samme ubåt får samme bokstav gjennom hele spillet.
+function labelFor(state, listener, targetId, assign) {
+  state.labels ??= {};
+  const mine = (state.labels[listener.id] ??= {});
+  if (!mine[targetId] && assign) {
+    const used = Object.keys(mine).filter((k) => !k.startsWith('t')).length;
+    mine[targetId] = String.fromCharCode(65 + used);
   }
-  const found = state.subs.filter((s) => s.alive && s.id !== listener.id
-    && cells.some(([x, y]) => x === s.x && y === s.y));
-  ev.focus[listener.id] = {
-    cx: action.x, cy: action.y, exact, cells, hidden,
-    found: found.length > 0,
-    positions: exact ? found.map((s) => [s.x, s.y]) : [],
-  };
+  return mine[targetId] ?? null;
 }
 
-function passiveSonar(state, listener, rng, ev) {
-  const contacts = [];
+function torpedoLabel(state, listener, t) {
+  state.labels ??= {};
+  const mine = (state.labels[listener.id] ??= {});
+  const id = `t${t.id}`;
+  mine[id] ??= `T${Object.keys(mine).filter((k) => k.startsWith('t')).length + 1}`;
+  return mine[id];
+}
+
+// Aktiv sonar: en ping i en sektor finner alle ubåter der nøyaktig, men smellet høres langt,
+// og alle innen rekkevidde får en skarp peiling tilbake på den som pinget.
+function activeSonar(state, pinger, action, rng, ev) {
+  const { board } = state;
+  const { angle, cells, hidden } = pingSector(board, pinger, action.x, action.y);
+  const found = state.subs.filter((s) => s.alive && s.id !== pinger.id
+    && cells.some(([x, y]) => x === s.x && y === s.y));
+  ev.focus[pinger.id] = {
+    cx: action.x, cy: action.y, angle, exact: true, cells, hidden,
+    found: found.length > 0, positions: found.map((s) => [s.x, s.y]),
+  };
+  const { heard, counter } = CONFIG.sonar.ping;
+  for (const other of state.subs) {
+    if (!other.alive || other.id === pinger.id) continue;
+    if (dist(other.x, other.y, pinger.x, pinger.y) > heard) continue;
+    if (!canHear(board, other, pinger.x, pinger.y) && !found.includes(other)) continue;
+    (ev.bearings[other.id] ??= []).push(makeBearing(other, pinger.x, pinger.y, counter, rng, {
+      kind: 'ping', lit: found.includes(other), target: pinger.id,
+    }));
+  }
+}
+
+// Passiv lytting: en peiling på hver ubåt man hører godt nok. Utskytinger og torpedoer i fart
+// høres uansett hva man gjør, ubåtenes jevne støy bare når man lytter.
+function passiveSonar(state, listener, rng, ev, listening) {
+  const { board } = state;
+  const out = (ev.bearings[listener.id] ??= []);
+  const fired = new Set(ev.launches.map((l) => l.owner));
   for (const target of state.subs) {
     if (!target.alive || target.id === listener.id) continue;
-    if (!hasLineOfSight(state.board, listener.x, listener.y, target.x, target.y)) continue;
-    if (inBaffles(listener.vx, listener.vy, target.x - listener.x, target.y - listener.y)) continue;
-    const chance = ev.noise[target.id] - dist(listener.x, listener.y, target.x, target.y)
-      - pitDamping(state.board, target.x, target.y, listener.x, listener.y);
-    if (rng.chance(chance / 100)) contacts.push({ x: target.x, y: target.y });
+    const launch = fired.has(target.id);
+    if (!listening && !launch) continue;
+    if (!canHear(board, listener, target.x, target.y)) continue;
+    const grade = gradeFor(signalMargin(board, ev.noise[target.id], listener, target.x, target.y));
+    if (!grade) continue;
+    const label = labelFor(state, listener, target.id, grade.name === 'strong');
+    out.push(makeBearing(listener, target.x, target.y, grade, rng, {
+      kind: launch ? 'launch' : 'sub', label: grade.name === 'weak' ? null : label, target: target.id,
+    }));
   }
-  ev.contacts[listener.id] = contacts;
+  for (const t of state.torpedoes) {
+    // Andres torpedoer i fart. Ligger den ved målet og leter, pinger den og vises for alle.
+    if (t.owner === listener.id || t.step >= t.path.length) continue;
+    if (!canHear(board, listener, t.x, t.y)) continue;
+    const grade = gradeFor(signalMargin(board, CONFIG.noise.torpedoRunning, listener, t.x, t.y));
+    if (!grade) continue;
+    out.push(makeBearing(listener, t.x, t.y, grade, rng, {
+      kind: 'torpedo', label: torpedoLabel(state, listener, t), target: `t${t.id}`,
+    }));
+  }
 }
 
 export function resolveRound(state, orders, rng) {
   state.round += 1;
   const ev = {
     round: state.round, moves: {}, actions: {}, noise: {}, launches: [], torpedoTracks: [],
-    explosions: [], collisions: [], hits: {}, sunk: [], repairs: {}, contacts: {}, focus: {},
+    explosions: [], collisions: [], hits: {}, sunk: [], repairs: {}, bearings: {}, focus: {},
     over: false, winner: null,
   };
   moveSubs(state, orders, ev);
   runCollisions(state, rng, ev);
   state.torpedoes = state.torpedoes.filter((t) => runTorpedo(state, t, rng, ev));
   runRepairs(state, ev);
-  for (const sub of state.subs.filter((s) => s.alive)) {
-    const action = ev.actions[sub.id];
-    if (action.type === 'focus') focusedSonar(state, sub, action, ev);
-    else passiveSonar(state, sub, rng, ev);
-  }
   const alive = state.subs.filter((s) => s.alive);
-  if (alive.length <= 1) {
+  for (const sub of alive) {
+    if (ev.actions[sub.id].type === 'focus') activeSonar(state, sub, ev.actions[sub.id], rng, ev);
+  }
+  for (const sub of alive) passiveSonar(state, sub, rng, ev, ev.actions[sub.id].type !== 'focus');
+  const left = state.subs.filter((s) => s.alive);
+  if (left.length <= 1) {
     ev.over = true;
-    ev.winner = alive[0]?.id ?? null;
+    ev.winner = left[0]?.id ?? null;
   }
   return ev;
 }
@@ -210,6 +251,7 @@ export function createState(board, spawns, ids) {
     round: 0,
     nextTorpedoId: 1,
     torpedoes: [],
+    labels: {}, // lytter -> { ubåt eller torpedo -> etikett }
     subs: ids.map((id, i) => ({
       id, x: spawns[i].x, y: spawns[i].y, vx: 0, vy: 0, alive: true, damage: null, idle: 0,
     })),

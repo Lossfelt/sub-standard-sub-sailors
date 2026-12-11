@@ -2,15 +2,15 @@
 // som gjør det mulig å følge med på hva som skjedde.
 import { play } from './audio.js';
 import { cellName, SUNK_CAUSE } from './texts.js';
+import { angleDiff, bearingPoint, compassOf } from '/shared/sonar.js';
 
 async function playMovement(game, report) {
   const { world, hud } = game;
   const { reveal } = report;
   const tracks = reveal ? reveal.tracks : report.torpedoTracks;
   const tasks = tracks.map((track) => world.moveTorpedo(track, track.owner === game.you));
-  // Tilskuere ser alle ubåter kjøre. Levende spillere hører bare andres torpedoer omtrentlig.
+  // Tilskuere ser alle ubåter kjøre. Levende spillere hører andres torpedoer bare som peilinger.
   for (const [id, move] of Object.entries(reveal?.moves ?? {})) tasks.push(world.moveOther(id, move));
-  if (!reveal) for (const cells of report.torpedoSounds ?? []) tasks.push(world.effects.soundTrail(cells));
   if (report.action === 'fire') play('launch', 0.7);
   if (report.move?.path.length) {
     play('engine', 0.3);
@@ -53,12 +53,6 @@ async function playSinking(game, s) {
 // rekkefølgen på skjermen og i loggen er den samme som i runden.
 async function playExplosions(game, report, sunkLeft) {
   const { world, hud } = game;
-  if (report.launchesHeard) {
-    play('launch_far', 0.5);
-    hud.log(report.launchesHeard === 1
-      ? 'Sonar: noen har skutt ut en torpedo.'
-      : `Sonar: ${report.launchesHeard} torpedoer er skutt ut.`, 'sonar');
-  }
   let hitShown = false;
   for (const e of report.explosions) {
     play('explosion', e.onMe ? 1 : 0.7);
@@ -93,40 +87,75 @@ async function playSinkings(game, report, sunkLeft) {
   }
 }
 
-function playFocus(game, focus) {
+function playPing(game, report) {
   const { world, hud } = game;
   const { markers, effects } = world;
-  const where = cellName(focus.cx, focus.cy);
+  const { focus } = report;
+  const [px, py] = report.move?.path.at(-1) ?? [game.view.me.x, game.view.me.y];
+  const where = compassOf(focus.angle);
   markers.set('shadow', focus.hidden);
-  play('ping', 0.6);
-  effects.ping(focus.cx, focus.cy, '#58d6ff', 3.4);
-  if (!focus.found) {
-    markers.set('focusMiss', focus.cells);
-    hud.log(`Fokusert sonar rundt ${where}: tomt.`, 'sonar');
-  } else if (focus.exact) {
-    markers.set('focusMiss', focus.cells);
-    for (const [x, y] of focus.positions) {
-      game.contacts.push({ x, y, round: game.reportRound });
-      hud.log(`Fokusert sonar: ubåt nøyaktig i ${cellName(x, y)}!`, 'sonar');
-    }
-  } else {
-    markers.set('focusHit', focus.cells);
-    hud.log(`Fokusert sonar rundt ${where}: det er en ubåt i området.`, 'sonar');
+  markers.set('focusMiss', focus.cells);
+  play('ping', 0.8);
+  effects.ping(px, py, '#58d6ff', 6);
+  if (!focus.found) hud.log(`Aktiv sonar mot ${where}: tomt.`, 'sonar');
+  for (const [x, y] of focus.positions) {
+    game.contacts.push({ x, y, round: report.round });
+    effects.ping(x, y, '#ffb347');
+    hud.log(`Aktiv sonar: ubåt nøyaktig i ${cellName(x, y)}!`, 'sonar');
   }
-  if (focus.hidden.length) hud.log('Deler av området ligger i sonarskygge, bak fjell eller rett bak oss.');
+  if (focus.hidden.length) hud.log('Deler av sektoren ligger i sonarskygge, bak fjell eller rett bak oss.');
+}
+
+// "i retning NØ, ca. 6 ruter unna"
+function describeBearing(b) {
+  const where = `i retning ${compassOf(b.angle)}`;
+  if (!b.range) return where;
+  const d = Math.max(1, Math.round((b.range[0] + b.range[1]) / 2));
+  return `${where}, ca. ${d} ${d === 1 ? 'rute' : 'ruter'} unna`;
+}
+
+// Står peilingen på en torpedo stille mens den kommer nærmere, er den på vei rett mot oss.
+function closingIn(game, b, round) {
+  const before = game.bearings.find((p) => p.kind === 'torpedo' && p.label === b.label && p.round === round - 1);
+  if (!before?.range || !b.range) return false;
+  return angleDiff(before.angle, b.angle) <= 12 && b.range[1] < before.range[1];
+}
+
+function logBearing(game, b, round) {
+  const { hud } = game;
+  const where = describeBearing(b);
+  if (b.kind === 'ping') {
+    if (b.lit) hud.log(`Vi er pinget ${where}. De vet hvor vi er!`, 'bad');
+    else hud.log(`Noen pinget ${where}.`, 'sonar');
+  } else if (b.kind === 'launch') {
+    hud.log(`Utskyting hørt ${where}${b.label ? ` (kontakt ${b.label})` : ''}!`, 'sonar');
+  } else if (b.kind === 'torpedo') {
+    hud.log(`Torpedo ${b.label} ${where}.`, 'sonar');
+    if (closingIn(game, b, round)) hud.log(`Peilingen på ${b.label} står stille og lyden øker. Den kommer mot oss!`, 'bad');
+  } else if (b.strength !== 'weak') {
+    hud.log(`Sonar: ${b.label ? `kontakt ${b.label}` : 'kontakt'} ${where}.`, 'sonar');
+  }
 }
 
 async function playSonar(game, report) {
   const { world, hud } = game;
   const { markers, effects } = world;
   for (const name of ['shadow', 'focusHit', 'focusMiss']) markers.set(name, []);
-  if (report.focus) playFocus(game, report.focus);
-  for (const c of report.contacts) {
-    game.contacts.push({ x: c.x, y: c.y, round: report.round });
-    effects.ping(c.x, c.y, '#ffb347');
-    hud.log(`Sonar: kontakt i ${cellName(c.x, c.y)}.`, 'sonar');
+  if (report.focus) playPing(game, report);
+  const bearings = report.bearings ?? [];
+  for (const b of bearings) logBearing(game, b, report.round);
+  // Svake peilinger samles på én linje, ellers drukner loggen.
+  const faint = bearings.filter((b) => b.kind === 'sub' && b.strength === 'weak');
+  if (faint.length) hud.log(`Sonar: svak lyd i retning ${[...new Set(faint.map((b) => compassOf(b.angle)))].join(', ')}.`, 'sonar');
+  for (const b of bearings) {
+    game.bearings.push({ ...b, round: report.round });
+    if (b.range) {
+      const p = bearingPoint(game.board, b);
+      effects.ping(p.x, p.y, b.kind === 'torpedo' ? '#ff6a5a' : b.kind === 'ping' ? '#58d6ff' : '#ffb347');
+    }
   }
-  if (report.contacts.length) play('contact', 0.7);
+  if (bearings.some((b) => b.kind === 'launch')) play('launch_far', 0.5);
+  if (bearings.some((b) => b.kind !== 'torpedo' && b.strength !== 'weak')) play('contact', 0.7);
   await effects.wait(0.35);
 }
 
