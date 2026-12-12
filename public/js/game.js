@@ -5,16 +5,17 @@ import { makeBoard } from '/shared/board.js';
 import {
   accelerate, moveSub, canTarget, dist, linePath, inBounds, key, inBaffles, noiseOf, inPit, speedOf,
 } from '/shared/grid.js';
-import { bearingCells, bearingPoint, pingSector } from '/shared/sonar.js';
+import { pingSector } from '/shared/sonar.js';
+import { bearingCentre } from './scene/bearings.js';
 import { attachInput } from './scene/input.js';
 import { World } from './world.js';
 import { play } from './audio.js';
 import { cellName, COMPASS, describeSpeed } from './texts.js';
 import { playRound, showGameOver } from './playback.js';
 
-// Farge og lysstyrke per peiling. Lysene legges sammen der kilene krysser hverandre.
+// Farge per peiling. Svake streker er blekere enn ellipsene, og alt blekner med alderen.
 const BEARING_COLOR = { sub: '#ffb347', launch: '#ffb347', torpedo: '#ff5340', ping: '#58d6ff' };
-const BEARING_LIGHT = { strong: 0.5, medium: 0.34, weak: 0.18, ping: 0.55 };
+const BEARING_OPACITY = { strong: 0.95, medium: 0.85, weak: 0.55, ping: 0.95 };
 const LAUNCH_TEXT = 'Skudd';
 
 const HINTS = {
@@ -137,23 +138,22 @@ export class Game {
     const { round } = this.view;
     const memory = CONFIG.sonar.memory;
     this.bearings = this.bearings.filter((b) => round - b.round < (b.kind === 'torpedo' ? 1 : memory));
-    const cells = [];
+    const marks = [];
     const labels = [];
     const named = new Set(); // bare den nyeste etiketten per kontakt, ellers flyter de over hverandre
     for (const b of [...this.bearings].reverse()) {
       const age = round - b.round;
       const fade = 1 - age / memory;
-      const light = BEARING_LIGHT[b.strength] * fade;
-      for (const [x, y] of bearingCells(this.board, b)) cells.push([x, y, BEARING_COLOR[b.kind], light]);
+      marks.push({ b, color: BEARING_COLOR[b.kind], opacity: BEARING_OPACITY[b.strength] * Math.max(0.25, fade) });
       const text = b.kind === 'ping' ? 'Ping' : b.label ?? (b.kind === 'launch' ? LAUNCH_TEXT : null);
       if (text && b.range && !(b.label && named.has(b.label))) {
         if (b.label) named.add(b.label);
         labels.push({
-          ...bearingPoint(this.board, b), kind: b.kind, text: age ? `${text} -${age}` : text, opacity: Math.max(0.35, fade),
+          ...bearingCentre(b), kind: b.kind, text: age ? `${text} -${age}` : text, opacity: Math.max(0.35, fade),
         });
       }
     }
-    this.world.markers.setBearings(cells, labels);
+    this.world.markers.setBearings(marks, labels);
   }
 
   refreshPlayers() {

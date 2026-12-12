@@ -38,7 +38,7 @@ export const RULES_HTML = `
 <h3>Sonar</h3>
 <ul><li><b>Lytt:</b> du får en <b>peiling</b>, en retning, på hver ubåt du hører, ikke en rute. Signalet er støyen dens minus avstanden i ruter. Ingen terning: signalet avgjør hvor god peilingen blir.</li>
 <li>Svakt signal (${G[2].min}–${G[1].min - 1}) gir en bred kile, ±${G[2].half}°, uten avstand. Middels (${G[1].min}–${G[0].min - 1}) gir ±${G[1].half}° og avstand ±${G[1].band} ruter. Sterkt (${G[0].min}+) gir ±${G[0].half}° og ±${G[0].band} rute, altså et lite område, og en fast etikett (kontakt A, B ...) som følger samme ubåt. Hvem det er, får du ikke vite.</li>
-<li>Kryss peilinger over flere runder: der kilene overlapper lyser det sterkere. Peilingene blekner over ${CONFIG.sonar.memory} runder.</li>
+<li>En svak peiling er en stiplet strek fra deg i retningen lyden kom fra. Kryss streker fra flere steder for å finne kilden. En peiling med avstand er en ellipse rundt området kontakten trolig er i. Peilingene blekner over ${CONFIG.sonar.memory} runder.</li>
 <li>Støy: stille ${CONFIG.noise.idle}, motor ${CONFIG.noise.perSpeed} per fartsnivå, reparasjon ${CONFIG.noise.repair}, torpedoskudd ${CONFIG.noise.torpedo}, torpedo i fart ${CONFIG.noise.torpedoRunning}.</li>
 <li>Egen fart gjør deg døvere: signalet du hører, minker med ${CONFIG.sonar.deafness[1]} i fart 1 og ${CONFIG.sonar.deafness[2]} i fart 2.</li>
 <li><b>Groper:</b> noen brett har en eller to lange groper i bunnen. Ligger du i en grop, dempes lyden ${CONFIG.pits.damping} begge veier: du høres dårligere, men hører også dårligere selv. Ligger to ubåter i samme grop, går lyden fritt mellom dem. Aktiv sonar og torpedoer virker som vanlig.</li>
@@ -59,7 +59,7 @@ export const RULES_HTML = `
 <li>Ubåter kan passere gjennom hverandre. Ender to i samme rute er det ${CONFIG.collisionChance * 100} % sjanse for kollisjon, som stopper og skader begge.</li></ul>
 <h3>Tegn på brettet</h3>
 <ul><li><b>Blå ramme:</b> ruten du står i. <b>Gul ramme</b> og gjennomsiktig ubåt: der du havner neste runde.</li>
-<li><b>Oransje kile:</b> peiling på en ubåt, med etikett (A, B ...) når signalet er sterkt. <b>Rød kile:</b> en torpedo. <b>Blå kile:</b> en som pinget. Jo svakere og eldre, jo blekere.</li>
+<li><b>Oransje stiplet strek:</b> svak peiling på en ubåt, bare retning. <b>Oransje ellipse:</b> peiling med avstand, med etikett (A, B ...) når signalet er sterkt. Jo mindre ellipse, jo sikrere. <b>Rød ellipse:</b> en torpedo. <b>Blå ellipse:</b> en som pinget. Eldre peilinger er blekere.</li>
 <li><b>Oransje ring med diamant:</b> nøyaktig kontakt, fra aktiv sonar eller en kollisjon. Tallet (-1, -2 ...) er hvor mange runder gammel den er, og den blekner med tiden.</li>
 <li><b>Rødt kryss:</b> målet til en av torpedoene dine. <b>Rød, pulserende ring:</b> en torpedo. Sirkler den, ligger den ved målet og leter. Tallet over dine egne er hvor mange runder de har igjen.</li>
 <li><b>Hvitt kryss:</b> en eksplosjon alle hørte, vises i to runder.</li>

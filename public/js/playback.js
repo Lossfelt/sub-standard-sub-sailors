@@ -2,7 +2,8 @@
 // som gjør det mulig å følge med på hva som skjedde.
 import { play } from './audio.js';
 import { cellName, SUNK_CAUSE } from './texts.js';
-import { angleDiff, bearingPoint, compassOf } from '/shared/sonar.js';
+import { angleDiff, compassOf } from '/shared/sonar.js';
+import { bearingCentre } from './scene/bearings.js';
 
 async function playMovement(game, report) {
   const { world, hud } = game;
@@ -150,7 +151,7 @@ async function playSonar(game, report) {
   for (const b of bearings) {
     game.bearings.push({ ...b, round: report.round });
     if (b.range) {
-      const p = bearingPoint(game.board, b);
+      const p = bearingCentre(b);
       effects.ping(p.x, p.y, b.kind === 'torpedo' ? '#ff6a5a' : b.kind === 'ping' ? '#58d6ff' : '#ffb347');
     }
   }

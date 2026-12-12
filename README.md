@@ -53,7 +53,8 @@ var åpent for tolkning er dette valgt:
   (±18°) og et avstandsbånd på ±3 ruter. Sterkt (30+) gir ±10° og ±1 rute, altså et lite område
   alene, og en fast etikett (kontakt A, B ...) som følger samme ubåt resten av spillet. Hvem det er,
   sies ikke. Peilingene har litt tilfeldig feil, men den sanne posisjonen ligger alltid inni.
-  De blekner over tre runder, og der to kiler krysser hverandre lyser det sterkere.
+  På brettet er en svak peiling en stiplet strek, og en peiling med avstand en ellipse rundt det
+  sannsynlige området. De blekner over tre runder.
 - **Aktiv sonar (ping)** sender en puls i en sektor (±22°, 9 ruter) mot ruten du velger, og finner alle
   ubåter der nøyaktig, også i fart. Men alle innen 16 ruter får en skarp peiling på deg, og de du fant
   får vite at de er funnet.
