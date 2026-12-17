@@ -8,6 +8,7 @@ import { makeSub, makeTorpedo, setHeading, addHeadlight, disposeObject } from '.
 import { COMPASS, cellName } from './texts.js';
 import { trenchShape } from './scene/pits.js';
 import { swayTime } from './scene/motion.js';
+import { clearSubTextures } from './scene/subtex.js';
 
 const SUB_HEIGHT = 0.45;
 const TORPEDO_HEIGHT = 0.3;
@@ -317,5 +318,6 @@ export class World {
     for (const id of [...this.torpedoes.keys()]) this.removeTorpedo(id);
     [this.sub, this.ghost, ...this.others.values(), ...this.wrecks].forEach(disposeObject);
     [...this.labels, this.hoverLabel].forEach((l) => l.remove());
+    clearSubTextures();
   }
 }

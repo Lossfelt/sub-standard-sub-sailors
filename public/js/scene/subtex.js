@@ -29,6 +29,12 @@ function seedOf(text) {
 
 // Ubåter lages på nytt ofte (kontakter, vrak), så hver tekstur tegnes bare én gang per farge.
 const cache = new Map();
+// Tømmes ved hvert nytt spill, så en tekstur som skulle ha gått tapt, aldri overlever til neste spill.
+export function clearSubTextures() {
+  for (const texture of cache.values()) texture.dispose();
+  cache.clear();
+}
+
 function cached(name, key, wreck, draw) {
   const id = `${name}:${key}:${wreck}`;
   if (!cache.has(id)) cache.set(id, draw());
