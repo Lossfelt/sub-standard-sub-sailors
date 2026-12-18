@@ -11,12 +11,16 @@ function blankSummary(player) {
   };
 }
 
-// Hvem som hørte hvem. Kontaktene er bare posisjoner, så de slås opp mot ubåtene som står der.
+// Hvem som hørte hvem: peilinger på ubåter (også utskytinger og pinger) og funn med aktiv sonar.
 function heardMap(state, ev) {
   const heard = {};
-  for (const [listener, contacts] of Object.entries(ev.contacts)) {
-    heard[listener] = contacts.flatMap(({ x, y }) => state.subs
+  for (const [listener, bearings] of Object.entries(ev.bearings)) {
+    heard[listener] = [...new Set(bearings.filter((b) => b.kind !== 'torpedo').map((b) => b.target))];
+  }
+  for (const [listener, f] of Object.entries(ev.focus)) {
+    const found = f.positions.flatMap(([x, y]) => state.subs
       .filter((s) => s.id !== listener && s.x === x && s.y === y).map((s) => s.id));
+    heard[listener] = [...new Set([...(heard[listener] ?? []), ...found])];
   }
   return heard;
 }
@@ -129,6 +133,7 @@ export class GameRecorder {
       rounds: this.rounds.length,
       players,
       data: {
+        sonar: 'bearing', // sonarmodellen spillet ble spilt med, for å skille den fra den gamle
         board: { size: this.board.size, rocks: this.board.rockList.length, trenches: this.board.trenches.map((t) => t.length) },
         rounds: this.rounds,
       },

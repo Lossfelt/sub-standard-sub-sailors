@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { makeBoard, generateBoard, pickSpawns } from '../shared/board.js';
 import { accelerate, moveSub, hasLineOfSight, canTarget } from '../shared/grid.js';
 import { createState, resolveRound } from '../shared/resolve.js';
+import { bearingCells } from '../shared/sonar.js';
 import { makeRng } from '../shared/rng.js';
 
 // Styrbar "terning": returnerer verdiene i rekkefølge, deretter 0.99 (alt bommer).
@@ -128,27 +129,95 @@ test('to reparasjoner innen tre runder redder ubåten, ellers synker den', () =>
   assert.equal(ev.sunk[0].cause, 'flooding');
 });
 
-test('fokusert sonar: nøyaktig rute stillestående, bare ja/nei i fart', () => {
-  const still = twoSubs({ x: 0, y: 0 }, { x: 6, y: 6 });
-  let ev = resolveRound(still, { a: { action: { type: 'focus', x: 5, y: 5 } } }, fixedRng());
-  assert.deepEqual(ev.focus.a.positions, [[6, 6]]);
-  assert.equal(ev.contacts.a, undefined, 'ingen passiv sonar under fokusering');
+// Peilingene en lytter fikk denne runden, av en bestemt type.
+const heard = (ev, id, kind = 'sub') => (ev.bearings[id] ?? []).filter((b) => b.kind === kind);
+const covers = (state, b, x, y) => bearingCells(state.board, b).some(([cx, cy]) => cx === x && cy === y);
 
-  const moving = twoSubs({ x: 0, y: 0 }, { x: 6, y: 6 });
-  ev = resolveRound(moving, { a: { accel: 'E', action: { type: 'focus', x: 5, y: 5 } } }, fixedRng());
-  assert.equal(ev.focus.a.found, true);
-  assert.deepEqual(ev.focus.a.positions, []);
+test('aktiv sonar finner alt i sektoren nøyaktig, og den som pinger blir peilet', () => {
+  const state = twoSubs({ x: 0, y: 0 }, { x: 6, y: 6 });
+  const ev = resolveRound(state, { a: { accel: 'E', action: { type: 'focus', x: 5, y: 5 } } }, fixedRng());
+  assert.deepEqual(ev.focus.a.positions, [[6, 6]]);
+  assert.deepEqual(heard(ev, 'a'), [], 'ingen passiv lytting mens man pinger');
+  const [back] = heard(ev, 'b', 'ping');
+  assert.equal(back.lit, true);
+  assert.ok(covers(state, back, 1, 0), 'peilingen tilbake peker på der a er');
+  assert.ok(bearingCells(state.board, back).length <= 12, 'og er skarp');
+
+  const aside = twoSubs({ x: 0, y: 0 }, { x: 0, y: 8 });
+  const miss = resolveRound(aside, { a: { action: { type: 'focus', x: 8, y: 0 } } }, fixedRng());
+  assert.equal(miss.focus.a.found, false);
+  assert.equal(heard(miss, 'b', 'ping')[0].lit, false, 'hørte pingen uten å bli funnet');
 });
 
-test('passiv sonar: støy minus avstand, og skygge bak fjell', () => {
+test('passiv sonar: sterkt signal gir smal kile og avstandsbånd, svakt bare en bred kile', () => {
   const state = twoSubs({ x: 0, y: 0 }, { x: 5, y: 0 });
-  // b skyter: 50 - 5 = 45 %. Terningkast 0.44 gir kontakt, 0.46 gir ingen.
+  // b skyter: 50 - 5 = 45, sterkt.
   const fire = { b: { action: { type: 'fire', x: 5, y: 8 } } };
-  assert.deepEqual(resolveRound(state, fire, fixedRng([0.44])).contacts.a, [{ x: 5, y: 0 }]);
-  assert.deepEqual(resolveRound(state, fire, fixedRng([0.46])).contacts.a, []);
+  const [loud] = heard(resolveRound(state, fire, fixedRng()), 'a', 'launch');
+  assert.equal(loud.strength, 'strong');
+  assert.equal(loud.label, 'A');
+  assert.ok(loud.range && covers(state, loud, 5, 0));
+  assert.ok(bearingCells(state.board, loud).length <= 8, 'et lite område alene');
+  // b står stille: 10 + 5 (tomgang) - 5 = 10, svakt. Ingen avstand og ingen etikett.
+  const [faint] = heard(resolveRound(state, {}, fixedRng()), 'a');
+  assert.equal(faint.strength, 'weak');
+  assert.equal(faint.range, null);
+  assert.equal(faint.label, null);
+  assert.ok(covers(state, faint, 5, 0) && covers(state, faint, 11, 0));
 
   const shadow = twoSubs({ x: 0, y: 0 }, { x: 5, y: 0 }, [[2, 0]]);
-  assert.deepEqual(resolveRound(shadow, fire, fixedRng([0])).contacts.a, []);
+  assert.deepEqual(heard(resolveRound(shadow, fire, fixedRng()), 'a', 'launch'), [], 'fjell skygger');
+});
+
+test('den sanne posisjonen ligger alltid inni peilingen', () => {
+  const rng = makeRng(7);
+  for (let i = 0; i < 200; i++) {
+    const a = { x: rng.int(14), y: rng.int(14) };
+    const b = { x: rng.int(14), y: rng.int(14) };
+    if (a.x === b.x && a.y === b.y) continue;
+    const state = createState(makeBoard(14, []), [a, b], ['a', 'b']);
+    state.subs[1].vx = rng.int(3) - 1;
+    const ev = resolveRound(state, { b: { action: rng.chance(0.5) ? { type: 'fire', x: 0, y: 13 } : null } }, rng);
+    for (const bearing of ev.bearings.a) {
+      if (bearing.kind === 'torpedo') continue;
+      const sub = state.subs[1];
+      assert.ok(covers(state, bearing, sub.x, sub.y), JSON.stringify({ bearing, sub }));
+    }
+  }
+});
+
+test('samme ubåt beholder etiketten sin', () => {
+  const state = createState(makeBoard(12, []), [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 4 }], ['a', 'b', 'c']);
+  const fire = (id, x, y) => ({ [id]: { action: { type: 'fire', x, y } } });
+  assert.equal(heard(resolveRound(state, fire('c', 8, 8), fixedRng()), 'a', 'launch')[0].label, 'A');
+  assert.equal(heard(resolveRound(state, fire('b', 8, 8), fixedRng()), 'a', 'launch')[0].label, 'B');
+  assert.equal(heard(resolveRound(state, fire('c', 8, 9), fixedRng()), 'a', 'launch')[0].label, 'A');
+});
+
+test('egen fart gjør en døvere', () => {
+  // b står stille: 10 - 5 = 5, akkurat hørbart for en som står stille.
+  const still = twoSubs({ x: 0, y: 0 }, { x: 5, y: 5 });
+  assert.equal(heard(resolveRound(still, {}, fixedRng()), 'a').length, 1);
+  // I fart 2 mot sør ender a i A3, 5 ruter unna: 10 - 5 - 12 er under terskelen.
+  const fast = twoSubs({ x: 0, y: 0 }, { x: 5, y: 5 });
+  Object.assign(fast.subs[0], { vy: 2 });
+  assert.equal(heard(resolveRound(fast, {}, fixedRng()), 'a').length, 0);
+});
+
+test('torpedoer: utskytingen peiles, i fart høres de som peilinger, ved målet ser alle dem', () => {
+  const state = twoSubs({ x: 0, y: 0 }, { x: 11, y: 0 });
+  let ev = resolveRound(state, { b: { action: { type: 'fire', x: 0, y: 2 } } }, fixedRng());
+  assert.equal(heard(ev, 'a', 'launch').length, 1);
+  const [first] = heard(ev, 'a', 'torpedo');
+  assert.equal(first.label, 'T1');
+  assert.equal(heard(ev, 'b', 'torpedo').length, 0, 'egne torpedoer peiles ikke');
+  ev = resolveRound(state, {}, fixedRng());
+  const [second] = heard(ev, 'a', 'torpedo');
+  assert.equal(second.label, 'T1');
+  assert.ok(second.range[1] < first.range[1], 'den kommer nærmere');
+  ev = resolveRound(state, {}, fixedRng());
+  assert.equal(state.torpedoes[0].step >= state.torpedoes[0].path.length, true);
+  assert.equal(heard(ev, 'a', 'torpedo').length, 0, 'ligger ved målet og pinger i stedet');
 });
 
 test('motoren bråker mer for hver runde den står på tomgang, og roer seg i fart', () => {
@@ -167,34 +236,34 @@ test('baffles: i fart hører man ikke det som ligger rett bak', () => {
   // a kjører mot vest, bort fra b. b ligger rett bak og høres ikke, selv om den skyter.
   const away = twoSubs({ x: 6, y: 0 }, { x: 10, y: 0 });
   const fire = { a: { accel: 'W' }, b: { action: { type: 'fire', x: 10, y: 8 } } };
-  assert.deepEqual(resolveRound(away, fire, fixedRng([0])).contacts.a, []);
+  assert.deepEqual(heard(resolveRound(away, fire, fixedRng()), 'a', 'launch'), []);
   // Kjører a mot sør, ligger b på siden og høres.
   const side = twoSubs({ x: 6, y: 0 }, { x: 10, y: 0 });
   const south = { a: { accel: 'S' }, b: { action: { type: 'fire', x: 10, y: 8 } } };
-  assert.deepEqual(resolveRound(side, south, fixedRng([0])).contacts.a, [{ x: 10, y: 0 }]);
-  // Fokusert sonar bakover finner heller ingenting.
-  const focus = twoSubs({ x: 6, y: 0 }, { x: 10, y: 0 });
-  const ev = resolveRound(focus, { a: { accel: 'W', action: { type: 'focus', x: 10, y: 0 } } }, fixedRng());
+  assert.equal(heard(resolveRound(side, south, fixedRng()), 'a', 'launch').length, 1);
+  // Aktiv sonar bakover finner heller ingenting.
+  const ping = twoSubs({ x: 6, y: 0 }, { x: 10, y: 0 });
+  const ev = resolveRound(ping, { a: { accel: 'W', action: { type: 'focus', x: 10, y: 0 } } }, fixedRng());
   assert.equal(ev.focus.a.found, false);
   assert.ok(ev.focus.a.hidden.some(([x, y]) => x === 10 && y === 0));
 });
 
 test('groper demper lyd begge veier', () => {
   const fire = { b: { action: { type: 'fire', x: 5, y: 9 } } };
-  // b skyter fra en grop: 50 - 5 - 30 = 15 %.
+  const launch = (state) => heard(resolveRound(state, fire, fixedRng()), 'a', 'launch')[0]?.strength ?? null;
+  // b skyter fra en grop: 50 - 5 - 30 = 15, middels i stedet for sterk.
   const hidden = createState(makeBoard(12, [], [[[5, 1]]]), [{ x: 0, y: 1 }, { x: 5, y: 1 }], ['a', 'b']);
-  assert.deepEqual(resolveRound(hidden, fire, fixedRng([0.14])).contacts.a, [{ x: 5, y: 1 }]);
-  assert.deepEqual(resolveRound(hidden, fire, fixedRng([0.16])).contacts.a, []);
+  assert.equal(launch(hidden), 'medium');
   // a lytter fra en grop: like dårlig.
   const deaf = createState(makeBoard(12, [], [[[0, 1]]]), [{ x: 0, y: 1 }, { x: 5, y: 1 }], ['a', 'b']);
-  assert.deepEqual(resolveRound(deaf, fire, fixedRng([0.16])).contacts.a, []);
-  // I samme grop går lyden fritt: 50 - 5 = 45 %.
+  assert.equal(launch(deaf), 'medium');
+  // I samme grop går lyden fritt: 50 - 5 = 45.
   const row = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1]];
   const along = createState(makeBoard(12, [], [row]), [{ x: 0, y: 1 }, { x: 5, y: 1 }], ['a', 'b']);
-  assert.deepEqual(resolveRound(along, fire, fixedRng([0.44])).contacts.a, [{ x: 5, y: 1 }]);
-  // Fokusert sonar finner den som ligger i gropa som vanlig.
-  const focus = createState(makeBoard(12, [], [[[5, 1]]]), [{ x: 0, y: 1 }, { x: 5, y: 1 }], ['a', 'b']);
-  const ev = resolveRound(focus, { a: { action: { type: 'focus', x: 5, y: 1 } } }, fixedRng());
+  assert.equal(launch(along), 'strong');
+  // Aktiv sonar finner den som ligger i gropa som vanlig.
+  const ping = createState(makeBoard(12, [], [[[5, 1]]]), [{ x: 0, y: 1 }, { x: 5, y: 1 }], ['a', 'b']);
+  const ev = resolveRound(ping, { a: { action: { type: 'focus', x: 5, y: 1 } } }, fixedRng());
   assert.equal(ev.focus.a.found, true);
 });
 

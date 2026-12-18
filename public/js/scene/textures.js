@@ -14,7 +14,7 @@ function cleanLevels(canvas) {
     const level = document.createElement('canvas');
     level.width = w;
     level.height = h;
-    const ctx = level.getContext('2d');
+    const ctx = level.getContext('2d', { willReadFrequently: true });
     const image = ctx.createImageData(w, h);
     const out = new Uint32Array(image.data.buffer);
     const reach = 2 ** (k + 1); // halve vindusbredden, målt i piksler i originalen
@@ -51,7 +51,10 @@ export function pixelTexture(width, height, draw, smooth = false) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  draw(canvas.getContext('2d', { willReadFrequently: smooth }), width, height);
+  // willReadFrequently gir et lerret i vanlig minne. Et lerret på skjermkortet kan Chrome på
+  // Android tømme når fanen ligger i bakgrunnen, og da blir teksturen svart når WebGL laster
+  // den opp på nytt. Lerretene er små, så det koster ingenting.
+  draw(canvas.getContext('2d', { willReadFrequently: true }), width, height);
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = smooth ? THREE.NearestMipmapLinearFilter : THREE.NearestFilter;

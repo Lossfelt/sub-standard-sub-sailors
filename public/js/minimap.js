@@ -1,6 +1,8 @@
 // Minikart: hele brettet sett ovenfra i et hjørne, med egen ubåt, kontakter, egne torpedoer og
 // utsnittet som vises på skjermen. Vises bare når man har zoomet inn. Trykk på kartet for å
 // flytte utsnittet dit.
+import { bearingPoint } from '/shared/sonar.js';
+
 const CELL = 8; // piksler per rute i kartets egen oppløsning
 const BOX = 120; // CSS-piksler kartet får plass i
 
@@ -58,8 +60,14 @@ export class Minimap {
       ctx.stroke();
     }
     for (const b of game.booms) dot(b.x, b.y, '#ffffff', 4);
+    // Ferske peilinger med avstand som små prikker der de trolig ligger.
+    for (const b of game.bearings) {
+      if (b.round !== view.round || !b.range) continue;
+      const p = bearingPoint(board, b);
+      dot(p.x, p.y, b.kind === 'torpedo' ? '#ff6a5a' : b.kind === 'ping' ? '#58d6ff' : '#c98a3a', 4);
+    }
     for (const c of game.contacts) dot(c.x, c.y, view.round - c.round === 0 ? '#ffb347' : '#a0702e', 6);
-    for (const t of view.torpedoes) if (t.mine) dot(t.x, t.y, '#ff5340', 4);
+    for (const t of view.torpedoes) dot(t.x, t.y, '#ff5340', t.mine ? 4 : 6); // egne, og andres som leter
     for (const s of view.reveal?.subs ?? []) {
       if (s.alive && s.id !== game.you) dot(s.x, s.y, game.players.find((p) => p.id === s.id)?.color ?? '#fff');
     }

@@ -1,6 +1,7 @@
 // Markeringer oppå brettet: valgte ruter, sonarområder, kontakter og torpedomål.
 import * as THREE from 'three';
 import { outlineTexture, ringTexture } from './textures.js';
+import { BearingMarks } from './bearings.js';
 
 const dummy = new THREE.Object3D();
 const FLAT = new THREE.PlaneGeometry(0.94, 0.94).rotateX(-Math.PI / 2);
@@ -58,6 +59,20 @@ export class Markers {
       hover: layer({ color: '#ffffff', map: outline, opacity: 0.8, height: 0.026 }),
     };
     this.contacts = [];
+    this.bearings = new BearingMarks(stage);
+    this.bearingLabels = [];
+  }
+
+  // Peilingene og en etikett ("A", "T1", "Ping" ...) der hver av dem trolig ligger.
+  setBearings(marks, labels) {
+    this.bearings.set(marks);
+    this.bearingLabels.forEach((l) => l.remove());
+    this.bearingLabels = labels.map(({ x, y, text, kind, opacity }) => {
+      const label = this.stage.addLabel(`bearing ${kind}`, text);
+      label.pos.copy(this.stage.cellToWorld(x, y, 0.45));
+      label.el.style.opacity = opacity;
+      return label;
+    });
   }
 
   set(name, cells) {
@@ -107,6 +122,8 @@ export class Markers {
 
   dispose() {
     this.setContacts([]);
+    this.setBearings([], []);
+    this.bearings.dispose();
     Object.values(this.layers).forEach((l) => l.dispose());
     this.textures.forEach((t) => t.dispose());
   }

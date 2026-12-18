@@ -24,6 +24,10 @@
 .label.compass { color: var(--dim); font-size: 1.1rem; }
 .label.coord { color: var(--dim); font-size: 0.72rem; opacity: 0.85; }
 .label.contact { color: #ffb347; }
+.label.bearing { font-size: 0.8rem; }
+.label.bearing.sub, .label.bearing.launch { color: #ffb347; }
+.label.bearing.torpedo { color: #ff6a5a; }
+.label.bearing.ping { color: #58d6ff; }
 .label.me { color: var(--accent); }
 
 .panel {
